@@ -2,7 +2,7 @@
 
 #################################################
 # Linux Recycle Bin Simulation
-# Author: [Your Name]
+# Author: Alan Marques, Miguel Sousa
 # Date: [Date]
 # Description: Shell-based recycle bin system
 #################################################
