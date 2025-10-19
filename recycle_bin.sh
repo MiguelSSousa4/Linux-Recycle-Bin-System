@@ -27,7 +27,33 @@ NC='\033[0m' # No Color
 #################################################
 
 initialize_recyclebin() {
+    #check if recycle bin already exists
+    if [ -d "$RECYCLE_BIN_DIR" ];then
+        echo -e "${YELLOW}The recycle bin already exists at $RECYCLE_BIN_DIR${NC}"
+        return 1
+    fi
+
+    #create recycle bin directory and the files directory inside (or print error message)
+    mkdir -p "$FILES_DIR" || {
+        echo -e "${RED}Failed to create recycle bin directories${NC}"
+        return 1
+    }
+
+    #create metadata.db with CSV header
+    cat > "$METADATA_FILE" <<EOF
+ID,ORIGINAL_NAME,ORIGINAL_PATH,DELETION_DATE,FILE_SIZE,FILE_TYPE,PERMISSIONS,OWNER
+EOF
+
+    #create default config file with with settings 
+    cat > "$CONFIG_FILE" <<EOF
+MAX_SIZE_MB=1024
+RETENTION_DAYS=30
+EOF
+
+    #create empty recyclebin.log
+    touch "$RECYCLE_BIN_DIR/recyclebin.log"
     
+    return 0
 }
 
 #################################################
@@ -38,7 +64,7 @@ initialize_recyclebin() {
 #################################################
 
 generate_unique_id() {
-
+    return 0
 }
 
 #################################################
@@ -49,6 +75,7 @@ generate_unique_id() {
 #################################################
 
 delete_file() {
+    return 0
     
 }
 
@@ -60,7 +87,7 @@ delete_file() {
 #################################################
 
 list_recycled() {
-
+    return 0
 }
 
 #################################################
@@ -71,7 +98,7 @@ list_recycled() {
 #################################################
 
 restore_file() {
-
+    return 0
 }
 
 #################################################
@@ -82,7 +109,7 @@ restore_file() {
 #################################################
 
 empty_recyclebin() {
-
+    return 0
 }
 
 #################################################
@@ -93,7 +120,7 @@ empty_recyclebin() {
 #################################################
 
 search_recycled() {
-
+    return 0
 }
 
 #################################################
@@ -104,7 +131,7 @@ search_recycled() {
 #################################################
 
 display_help() {
-
+    return 0
 }
 
 #################################################
@@ -115,9 +142,10 @@ display_help() {
 #################################################
 
 main() {
-
+    return 0
 }
 
 # Execute main function with all arguments
 main "$@"
+
 
