@@ -27,30 +27,30 @@ NC='\033[0m' # No Color
 #################################################
 
 initialize_recyclebin() {
-    #check if recycle bin already exists
-    if [ -d "$RECYCLE_BIN_DIR" ];then
+    # Check if recycle bin already exists
+    if [[ -d $RECYCLE_BIN_DIR ]];then
         echo -e "${YELLOW}The recycle bin already exists at $RECYCLE_BIN_DIR${NC}"
         return 1
     fi
 
-    #create recycle bin directory and the files directory inside (or print error message)
+    # Create recycle bin directory and the files directory inside (or print error message)
     mkdir -p "$FILES_DIR" || {
         echo -e "${RED}Failed to create recycle bin directories${NC}"
         return 1
     }
 
-    #create metadata.db with CSV header
+    # Create metadata.db with CSV header
     cat > "$METADATA_FILE" <<EOF
 ID,ORIGINAL_NAME,ORIGINAL_PATH,DELETION_DATE,FILE_SIZE,FILE_TYPE,PERMISSIONS,OWNER
 EOF
 
-    #create default config file with with settings 
+    # Create default config file with with settings
     cat > "$CONFIG_FILE" <<EOF
 MAX_SIZE_MB=1024
 RETENTION_DAYS=30
 EOF
 
-    #create empty recyclebin.log
+    # Create empty recyclebin.log
     touch "$RECYCLE_BIN_DIR/recyclebin.log"
     
     return 0
@@ -65,7 +65,7 @@ EOF
 
 generate_unique_id() {
     ID=$(date +%Y%m%d_%H%M%S)_$RANDOM
-    if [ -z "$ID" ]; then
+    if [[ -z $ID ]]; then
         echo -e "${RED}Failed to generate unique ID${NC}"
         return 1
     fi
@@ -81,8 +81,50 @@ generate_unique_id() {
 #################################################
 
 delete_file() {
-    return 0
+    target="$1"
+    # Checking if our target is empty
+    if [[ -z $target ]]; then
+        echo -e "${RED}No file or directory specified for deletion${NC}"
+        return 1
+    fi
+
+    # Return error for an invalid target
+    if [[ ! -e $target ]]; then
+        echo -e "${RED}File or directory '$target' does not exist${NC}"
+        return 1
+    fi
+
+    # Generate ID with generate_unique_id function
+    ID=$(generate_unique_id)
+    if [ -z "$ID" ]; then
+        echo -e "${RED}Failed to generate unique ID${NC}"
+        return 1
+    fi
+
+    # Extract file metadata
+    name=$(basename "$target")
+    path=$(dirname "$(realpath "$target")")
+    deleted=$(date '+%Y-%m-%d %H:%M:%S')
+    size=$(stat -c%s "$target" 2>/dev/null || echo 0)
+    type=$(file -b "$target")
+    permissions=$(stat -c%A "$target")
+    owner=$(stat -c%U "$target")
     
+    dest="$FILES_DIR/$ID"
+
+    #Move to recycle bin
+    if ! mv "$target" "$dest" 2>/dev/null; then
+        echo -e "${RED}move failed for $target${NC}"
+        return 1
+    fi
+
+    # r ecord metadata
+    echo "$ID,$name,$path,$deleted,$size,\"$type\",$permissions,$owner" >> "$METADATA_FILE"
+
+    # write log
+    echo "[$(date '+%F %T')] deleted: $target -> $dest" >> "$RECYCLE_BIN_DIR/recyclebin.log"
+
+    echo -e "${GREEN}$name moved to recycle bin${NC}"
 }
 
 #################################################
@@ -94,7 +136,7 @@ delete_file() {
 
 list_recycled() {
     # verify if recycle bin is empty
-    if [ $(wc -l < "$METADATA_FILE") -le 1 ]; then
+    if [[ $(wc -l < "$METADATA_FILE") -le 1 ]]; then
         echo "${RED}Recycle bin is empty${NC}"
         return 0
     fi
@@ -151,6 +193,41 @@ list_recycled() {
 #################################################
 
 restore_file() {
+    local id="$1"
+    if [[ -z "$id" ]]; then
+        echo -e "${RED}No ID specified for restoration${NC}"
+        return 1
+    fi
+
+    # Find the metadata for the specified ID
+    local line
+    line=$(grep "^$id," "$METADATA_FILE")
+    if [[ -z "$line" ]]; then
+        echo -e "${RED}No file with ID '$id' found in recycle bin${NC}"
+        return 1
+    fi
+    IFS=',' read -r -a fields <<< "$line"
+    local original_path="${fields[2]}"
+    local original_name="${fields[1]}"
+    local recycle_path="$FILES_DIR/$id"
+    local restore_path="$original_path/$original_name"
+    
+    # Check if recycle file exists
+    if [[ ! -e "$recycle_path" ]]; then
+        echo -e "${RED}Recycled file '$recycle_path' does not exist${NC}"
+        return 1
+    fi
+
+    # Restore the file
+    mv "$recycle_path" "$restore_path"
+    if [[ $? -ne 0 ]]; then
+        echo -e "${RED}Failed to restore file to '$restore_path'${NC}"
+        return 1
+    fi
+
+    # Remove metadata
+    sed -i "/^$id,/d" "$METADATA_FILE"
+    echo -e "${GREEN}File with ID '$id' restored successfully${NC}"
     return 0
 }
 
