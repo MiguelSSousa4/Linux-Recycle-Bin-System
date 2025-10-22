@@ -64,6 +64,12 @@ EOF
 #################################################
 
 generate_unique_id() {
+    ID=$(date +%Y%m%d_%H%M%S)_$RANDOM
+    if [ -z "$ID" ]; then
+        echo -e "${RED}Failed to generate unique ID${NC}"
+        return 1
+    fi
+    echo "$ID"
     return 0
 }
 
