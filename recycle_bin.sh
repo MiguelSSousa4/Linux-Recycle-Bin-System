@@ -87,29 +87,21 @@ delete_file() {
 #################################################
 
 list_recycled() {
-    #verify if recycle bin is empty
-    if [ $(wc -l < "$METADATA_FILE") -le 1 ];then
+    # verify if recycle bin is empty
+    if [ $(wc -l < "$METADATA_FILE") -le 1 ]; then
         echo "Recycle bin is empty"
         return 0
-
     fi
 
-    #verify if there is the flag --detailed
+    count=0
+    totalsize=0
+
+    # verify if there is the flag --detailed
     if [[ "$1" == "--detailed" ]]; then
-        skip_first=true
-        count=0
-        totalsize=0
         echo "=== Recycle Bin Contents ==="
 
-        #skip the first line
-        while IFS= read -r line; do 
-            if $skip_first;then
-                skip_first=false
-                continue
-            fi
-
-            #print the file's information
-            IFS=',' read -r -a fields <<< $line
+        # skip header line and read metadata
+        while IFS=',' read -r -a fields; do
             echo "Id: ${fields[0]}"
             echo "Name: ${fields[1]}"
             echo "Original path: ${fields[2]}"
@@ -118,31 +110,30 @@ list_recycled() {
             echo "Type: ${fields[5]}"
             echo "Permissions: ${fields[6]}"
             echo "Owner: ${fields[7]}"
-            (( count++ ))
-            totalsize=$((totalsize + fields[4]))
-        done < "$METADATA_FILE"
-        
-    #use compact table view if there's no --detailed
+            echo
+            ((count++))
+            totalsize=$((totalsize + ${fields[4]}))
+        done < <(tail -n + 2 "$METADATA_FILE")
+
+    # compact table view
     else
-    
         printf "%-12s %-20s %-20s %-10s\n" "ID" "NAME" "DELETED" "SIZE"
         printf "%-12s %-20s %-20s %-10s\n" "------------" "--------------------" "--------------------" "----------"
-        count=0
-        totalsize=0
-        while IFS= read -r line;do
-            IFS=',' read -r -a fields <<< $line
-            printf "%-12s %-20s %-20s %-10s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}" "${fields[4]}"
-            (( count++ ))
-            totalsize=$((totalsize + fields[4]))
-        done < "$METADATA_FILE"
-    
+
+        while IFS=',' read -r -a fields; do
+            printf "%-12s %-20s %-20s %-10s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}" "$(human_readable "${fields[4]}")"
+            ((count++))
+            totalsize=$((totalsize + ${fields[4]}))
+        done  < <(tail -n +2 "$METADATA_FILE")
     fi
 
+    echo "--------------------------------------------"
     echo "Total items: $count"
     echo "Total size : $(human_readable "$totalsize")"
-    
+
     return 0
 }
+
 
 #################################################
 # Function: restore_file
