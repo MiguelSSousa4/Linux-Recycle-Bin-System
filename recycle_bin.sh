@@ -89,16 +89,18 @@ delete_file() {
 list_recycled() {
     # verify if recycle bin is empty
     if [ $(wc -l < "$METADATA_FILE") -le 1 ]; then
-        echo "Recycle bin is empty"
+        echo "${RED}Recycle bin is empty${NC}"
         return 0
     fi
 
     count=0
     totalsize=0
+    
+    echo "${GREEN}=== Recycle Bin Contents ===${NC}"
+
 
     # verify if there is the flag --detailed
     if [[ "$1" == "--detailed" ]]; then
-        echo "=== Recycle Bin Contents ==="
 
         # skip header line and read metadata
         while IFS=',' read -r -a fields; do
@@ -106,14 +108,14 @@ list_recycled() {
             echo "Name: ${fields[1]}"
             echo "Original path: ${fields[2]}"
             echo "Deleted: ${fields[3]}"
-            echo "Size: $(human_readable "${fields[4]}")"
+            echo "Size: ${fields[4]}B"
             echo "Type: ${fields[5]}"
             echo "Permissions: ${fields[6]}"
             echo "Owner: ${fields[7]}"
             echo
             ((count++))
             totalsize=$((totalsize + ${fields[4]}))
-        done < <(tail -n + 2 "$METADATA_FILE")
+        done < <(tail -n +2 "$METADATA_FILE")
 
     # compact table view
     else
@@ -121,7 +123,7 @@ list_recycled() {
         printf "%-12s %-20s %-20s %-10s\n" "------------" "--------------------" "--------------------" "----------"
 
         while IFS=',' read -r -a fields; do
-            printf "%-12s %-20s %-20s %-10s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}" "$(human_readable "${fields[4]}")"
+            printf "%-12s %-20s %-20s %-10s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}" "${fields[4]}B"
             ((count++))
             totalsize=$((totalsize + ${fields[4]}))
         done  < <(tail -n +2 "$METADATA_FILE")
