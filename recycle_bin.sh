@@ -29,7 +29,6 @@ NC='\033[0m' # No Color
 initialize_recyclebin() {
     # Check if recycle bin already exists
     if [[ -d $RECYCLE_BIN_DIR ]];then
-        echo -e "${YELLOW}The recycle bin already exists at $RECYCLE_BIN_DIR${NC}"
         return 1
     fi
 
@@ -64,12 +63,15 @@ EOF
 #################################################
 
 generate_unique_id() {
-    ID=$(date +%Y%m%d_%H%M%S)_$RANDOM
-    if [[ -z $ID ]]; then
+    local ts random_str
+    ts=$(date +%s)  
+
+    random_str=$(tr -dc 'a-z0-9' </dev/urandom | head -c 6)
+    if [[ -z $ts || -z $random_str ]]; then
         echo -e "${RED}Failed to generate unique ID${NC}"
         return 1
     fi
-    echo "$ID"
+    echo "${ts}_${random_str}"
     return 0
 }
 
@@ -81,50 +83,56 @@ generate_unique_id() {
 #################################################
 
 delete_file() {
-    target="$1"
     # Checking if our target is empty
-    if [[ -z $target ]]; then
+    if [[ $# -eq 0 ]]; then
         echo -e "${RED}No file or directory specified for deletion${NC}"
         return 1
     fi
 
-    # Return error for an invalid target
-    if [[ ! -e $target ]]; then
-        echo -e "${RED}File or directory '$target' does not exist${NC}"
-        return 1
-    fi
+    for target in "$@"; do
+        # Return error for an invalid target
+        if [[ ! -e "$target" ]]; then
+            echo -e "${RED}File or directory '$target' does not exist${NC}"
+            continue
+        fi
 
-    # Generate ID with generate_unique_id function
-    ID=$(generate_unique_id)
-    if [ -z "$ID" ]; then
-        echo -e "${RED}Failed to generate unique ID${NC}"
-        return 1
-    fi
+        # Generate ID with generate_unique_id function
+        ID=$(generate_unique_id)
+        if [ -z "$ID" ]; then
+            echo -e "${RED}Failed to generate unique ID${NC}"
+            continue
+        fi
 
-    # Extract file metadata
-    name=$(basename "$target")
-    path=$(dirname "$(realpath "$target")")
-    deleted=$(date '+%Y-%m-%d %H:%M:%S')
-    size=$(stat -c%s "$target" 2>/dev/null || echo 0)
-    type=$(file -b "$target")
-    permissions=$(stat -c%A "$target")
-    owner=$(stat -c%U "$target")
-    
-    dest="$FILES_DIR/$ID"
+        # Extract file metadata
+        name=$(basename "$target")
+        path=$(dirname "$(realpath "$target")")
+        deleted=$(date '+%Y-%m-%d %H:%M:%S')
+        size=$(stat -c%s "$target" 2>/dev/null || echo 0)
+        type=$(file -b "$target")
+        permissions=$(stat -c%A "$target")
+        owner=$(stat -c%U "$target")
+        
+        dest="$FILES_DIR"
 
-    #Move to recycle bin
-    if ! mv "$target" "$dest" 2>/dev/null; then
-        echo -e "${RED}move failed for $target${NC}"
-        return 1
-    fi
+        #Move to recycle bin
+        if ! mv "$target" "$dest" 2>/dev/null; then
+            echo -e "${RED}move failed for $target${NC}"
+            continue
+        fi
 
-    # r ecord metadata
-    echo "$ID,$name,$path,$deleted,$size,\"$type\",$permissions,$owner" >> "$METADATA_FILE"
+        # r ecord metadata
+        echo "$ID,$name,$path,$deleted,$size,\"$type\",$permissions,$owner" >> "$METADATA_FILE"
 
-    # write log
-    echo "[$(date '+%F %T')] deleted: $target -> $dest" >> "$RECYCLE_BIN_DIR/recyclebin.log"
+        # write log
+        echo "[$(date '+%F %T')] deleted: $target -> $dest" >> "$RECYCLE_BIN_DIR/recyclebin.log"
 
-    echo -e "${GREEN}$name moved to recycle bin${NC}"
+        echo -e "${GREEN}Moved to recycle bin: $name${NC}"
+        echo -e "${GREEN}ID: $ID${NC}"
+    done
+
+    return 0
+
+
 }
 
 #################################################
@@ -167,19 +175,19 @@ list_recycled() {
 
     # compact table view
     else
-        printf "%-12s %-20s %-20s %-10s\n" "ID" "NAME" "DELETED" "SIZE"
-        printf "%-12s %-20s %-20s %-10s\n" "------------" "--------------------" "--------------------" "----------"
+        printf "%-20s %-20s %-20s %-10s\n" "ID" "NAME" "DELETED" "SIZE"
+        printf "%-20s %-20s %-20s %-10s\n" "--------------------" "--------------------" "--------------------" "----------"
 
         while IFS=',' read -r -a fields; do
-            printf "%-12s %-20s %-20s %-10s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}" "${fields[4]}B"
+            printf "%-20s %-20s %-20s %-10s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}" "${fields[4]}B"
             ((count++))
             totalsize=$((totalsize + ${fields[4]}))
         done  < <(tail -n +2 "$METADATA_FILE")
     fi
 
-    echo "--------------------------------------------"
+    echo "-------------------------------------------------------------------------"
     echo "Total items: $count"
-    echo "Total size : $(human_readable "$totalsize")"
+    echo "Total size : $("$totalsize"B)"
 
     return 0
 }
@@ -299,24 +307,27 @@ display_help() {
 #################################################
 
 main() {
+    initialize_recyclebin
+
     case "$1" in
-        init)
-            initialize_recyclebin
-            ;;
         delete)
-            delete_file "$2"
+            shift
+            delete_file "$@"
             ;;
         list)
-            list_recycled "$2"
+            shift
+            list_recycled "$@"
             ;;
         restore)
-            restore_file "$2"
+            shift
+            restore_file "$@"
             ;;
         empty)
             empty_recyclebin
             ;;
         search)
-            search_recycled "$2"
+            shift
+            search_recycled "$@"
             ;;  
         help)
             display_help
