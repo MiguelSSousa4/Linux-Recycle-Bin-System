@@ -318,7 +318,7 @@ main() {
         search)
             search_recycled "$2"
             ;;  
-        help|*)
+        help)
             display_help
             ;;
         *)
