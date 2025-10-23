@@ -249,7 +249,7 @@ empty_recyclebin() {
 # Returns: 0 on success
 #################################################
 
-search_recycled() {
+search_recycled() { # ESTÁ POR ALTERAR!!!
     search="$1"
     if [[ -z $search ]]; then
         echo -e "${RED}No search pattern provided${NC}"
