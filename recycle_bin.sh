@@ -249,7 +249,7 @@ empty_recyclebin() {
 # Returns: 0 on success
 #################################################
 
-search_recycled() { # ESTÁ POR ALTERAR!!!
+search_recycled() { 
     search="$1"
     if [[ -z $search ]]; then
         echo -e "${RED}No search pattern provided${NC}"
@@ -277,6 +277,17 @@ search_recycled() { # ESTÁ POR ALTERAR!!!
 #################################################
 
 display_help() {
+    echo -e "${GREEN}Linux Recycle Bin Simulation${NC}"
+    echo "Usage: recycle_bin.sh [command] [options]"
+    echo
+    echo "Commands:"
+    echo "  init                Initialize the recycle bin"
+    echo "  delete <path>       Delete file or directory"
+    echo "  list [--detailed]   List items in recycle bin"
+    echo "  restore <ID>        Restore file by ID"
+    echo "  empty               Empty the recycle bin"
+    echo "  search <pattern>    Search for files in recycle bin"
+    echo "  help                Display this help message"
     return 0
 }
 
@@ -288,7 +299,34 @@ display_help() {
 #################################################
 
 main() {
-    return 0
+    case "$1" in
+        init)
+            initialize_recyclebin
+            ;;
+        delete)
+            delete_file "$2"
+            ;;
+        list)
+            list_recycled "$2"
+            ;;
+        restore)
+            restore_file "$2"
+            ;;
+        empty)
+            empty_recyclebin
+            ;;
+        search)
+            search_recycled "$2"
+            ;;  
+        help|*)
+            display_help
+            ;;
+        *)
+            echo -e "${RED}Unknown command: $1${NC}"
+            display_help
+            return 1
+            ;;
+    esac
 }
 
 # Execute main function with all arguments
