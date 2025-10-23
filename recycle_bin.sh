@@ -250,6 +250,22 @@ empty_recyclebin() {
 #################################################
 
 search_recycled() {
+    search="$1"
+    if [[ -z $search ]]; then
+        echo -e "${RED}No search pattern provided${NC}"
+        return 1
+    fi
+    # Search for files in the metadata
+    local results
+    results=$(grep -i "$search" "$METADATA_FILE")
+    if [[ -z $results ]]; then
+        echo -e "${YELLOW}No matching files found${NC}"
+        return 0
+    fi
+
+    # Display the search results
+    echo -e "${GREEN}Search Results:${NC}"
+    echo "$results"
     return 0
 }
 
