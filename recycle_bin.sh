@@ -90,29 +90,69 @@ delete_file() {
     fi
 
     for target in "$@"; do
-        # Return error for an invalid target
+        # Error for an invalid target
         if [[ ! -e "$target" ]]; then
             echo -e "${RED}File or directory '$target' does not exist${NC}"
             continue
         fi
 
+        # Check if there is no read permissions
+        if [[ ! -r "$target" ]];then
+            echo -e "${RED}Cannot move '$target': no read permissions${NC}"
+            continue
+        fi
+
+        # Check if there is no write permissions
+        if [[ ! -w "$target" ]];then
+            echo -e "${RED}Cannot move '$target': no write permissions${NC}"
+            continue
+        fi
+
+        #Check if the target is the recycle bin itself or its contents
+        if [[ "$target" == "$RECYCLE_BIN_DIR"* ]];then
+            echo -e "${RED}Cannot delete recycle bin or its contents${NC}"
+            continue
+        fi
+
         # Generate ID with generate_unique_id function
         ID=$(generate_unique_id)
-        if [ -z "$ID" ]; then
+        if [[ -z "$ID" ]]; then
             echo -e "${RED}Failed to generate unique ID${NC}"
             continue
         fi
+
 
         # Extract file metadata
         name=$(basename "$target")
         path=$(dirname "$(realpath "$target")")
         deleted=$(date '+%Y-%m-%d %H:%M:%S')
-        size=$(stat -c%s "$target" 2>/dev/null || echo 0)
-        type=$(file -b "$target")
-        permissions=$(stat -c%A "$target")
-        owner=$(stat -c%U "$target")
+        size=$(stat -c %s "$target" 2>/dev/null || echo 0)
+
+
+        if [[ -d "$target" ]]; then
+            type="directory"
+        fi
+
+        if [[ -f "$target" ]];then
+            type="file"
+        fi
+
+        permissions=$(stat -c %a "$target")
+        owner=$(stat -c %U:%G "$target")
+
+        # Calculate total size in the files folder, and size in MB of the target
+        total_mb=$(( $(du -sb "$FILES_DIR" 2>/dev/null | cut -f1) / 1024 / 1024 ))
+        size_mb=$(( size / 1024 / 1024 ))
+
+        # Read the max_size_mb from metadata
+        MAX_SIZE_MB=$(grep -E '^MAX_SIZE_MB=' "$CONFIG_FILE" | cut -d'=' -f2)
+
+        if (( total_mb + size_mb > MAX_SIZE_MB )); then
+            echo -e "${RED}Insufficient disk space${NC}"
+            continue
+        fi
         
-        dest="$FILES_DIR"
+        dest="$FILES_DIR/$ID"
 
         #Move to recycle bin
         if ! mv "$target" "$dest" 2>/dev/null; then
@@ -120,19 +160,17 @@ delete_file() {
             continue
         fi
 
-        # r ecord metadata
+        # record metadata
         echo "$ID,$name,$path,$deleted,$size,\"$type\",$permissions,$owner" >> "$METADATA_FILE"
 
         # write log
         echo "[$(date '+%F %T')] deleted: $target -> $dest" >> "$RECYCLE_BIN_DIR/recyclebin.log"
 
         echo -e "${GREEN}Moved to recycle bin: $name${NC}"
-        echo -e "${GREEN}ID: $ID${NC}"
+        echo -e "ID: $ID\n"
     done
 
     return 0
-
-
 }
 
 #################################################
@@ -187,7 +225,7 @@ list_recycled() {
 
     echo "-------------------------------------------------------------------------"
     echo "Total items: $count"
-    echo "Total size : $("$totalsize"B)"
+    echo "Total size : $("$totalsize")B/"
 
     return 0
 }
@@ -289,7 +327,6 @@ display_help() {
     echo "Usage: recycle_bin.sh [command] [options]"
     echo
     echo "Commands:"
-    echo "  init                Initialize the recycle bin"
     echo "  delete <path>       Delete file or directory"
     echo "  list [--detailed]   List items in recycle bin"
     echo "  restore <ID>        Restore file by ID"
