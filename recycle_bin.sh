@@ -237,8 +237,6 @@ list_recycled() {
     return 0
 }
 
-
-
 #################################################
 # Function: restore_file
 # Description: Restores file from recycle bin
@@ -247,23 +245,27 @@ list_recycled() {
 #################################################
 
 restore_file() {
-    local id="$1"
-    if [[ -z "$id" ]]; then
-        echo -e "${RED}No ID specified for restoration${NC}"
+    local target="$1"
+
+    if [[ -z "$target" ]]; then
+        echo -e "${RED}No ID/filename specified for restoration${NC}"
         return 1
     fi
 
-    # Find the metadata for the specified ID
-    local line
-    line=$(grep "^$id," "$METADATA_FILE")
-    if [[ -z "$line" ]]; then
-        echo -e "${RED}No file with ID '$id' found in recycle bin${NC}"
+    line=$(grep -F "$target" "$METADATA_FILE")
+
+    if [[ -z $line ]]; then
+        echo -e "${RED}No file with ID/filename '$target' found in recycle bin${NC}"
         return 1
     fi
+
+    # Find the metadata for the specified ID/filename
     IFS=',' read -r -a fields <<< "$line"
+    local original_permissions="${fields[6]}"
     local original_path="${fields[2]}"
     local original_name="${fields[1]}"
-    local recycle_path="$FILES_DIR/$id"
+    local ID="${fields[0]}"
+    local recycle_path="$FILES_DIR/$ID"
     local restore_path="$original_path/$original_name"
     
     # Check if recycle file exists
@@ -272,16 +274,96 @@ restore_file() {
         return 1
     fi
 
-    # Restore the file
-    mv "$recycle_path" "$restore_path"
-    if [[ $? -ne 0 ]]; then
-        echo -e "${RED}Failed to restore file to '$restore_path'${NC}"
+    echo -e "${YELLOW}Restoring: $original_name${NC}"
+    echo -e "Original path: $original_path\n"
+
+    # Check if original path no longer exists
+    if [[ ! -d "$original_path" ]];then
+        mkdir -p "$original_path" || { 
+            echo -e "${RED}Failed to create directory '$original_path'. Permission denied?${NC}"; 
+            return 1; 
+        }
+    fi
+
+    # Handle disk space issues
+    local file_size_bytes=${fields[4]}
+    local avail_bytes
+    avail_bytes=$(df --output=avail -B1 "$original_path" | tail -1)
+
+    if (( file_size_bytes > avail_bytes )); then
+        echo -e "${RED}Not enough disk space to restore '$original_name'. Required: $file_size_bytes B, Available: $avail_bytes B${NC}"
         return 1
     fi
 
+    # Check if file already exists at original path
+    if [[ -e "$restore_path" ]];then
+        local action=""
+        shopt -s nocasematch
+
+        # Ask user for action
+        while [[ ! "$action" =~ ^(overwrite|restore|cancel)$ ]]; do
+            echo "File already exists at original path! Choose action (Overwrite/Restore/Cancel): "
+            echo "Overwrite: Overwrite existing file"
+            echo "Restore: Restore with modified name"
+            echo "Cancel: Cancel operation"
+            read -r action
+        done
+
+        # Overwrite the existing file
+        if [[ "$action" == "overwrite" ]];then
+            # Restore the file
+            mv "$recycle_path" "$restore_path" || {
+                echo -e "${RED}Failed to restore file on '$restore_path'${NC}"
+                return 1
+            }
+            #Restore permissions
+            chmod "$original_permissions" "$restore_path" || {
+                echo -e "${RED}Failed to set permissions on '$restore_path'${NC}"
+                return 1
+            }
+            # Write log
+            echo "[$(date '+%F %T')] restored: $original_name -> $restore_path" >> "$RECYCLE_BIN_DIR/recyclebin.log"
+        fi
+
+        # Restore the file with a modified name
+        if [[ "$action" == "restore" ]];then
+            local modified_name="${original_name}_$(date +"%Y-%m-%d_%H-%M-%S")"
+            local modified_path="$original_path/$modified_name"
+
+            mv "$recycle_path" "$modified_path" || {
+                echo -e "${RED}Failed to restore file on '$modified_path'${NC}"
+                return 1
+            }
+
+            chmod "$original_permissions" "$modified_path" || {
+                echo -e "${RED}Failed to set permissions on '$modified_path'${NC}"
+                return 1
+            }
+
+            echo "[$(date '+%F %T')] restored: $original_name -> $modified_path" >> "$RECYCLE_BIN_DIR/recyclebin.log"
+        fi
+
+        #Cancel the operation
+        if [[ "$action" == "cancel" ]];then
+            echo -e "${YELLOW}Operation cancelled${NC}"
+            return 1
+        fi
+
+        shopt -u nocasematch
+
+    else
+        # Restore the file
+        mv "$recycle_path" "$restore_path" || {
+            echo -e "${RED}Failed to restore file on '$restore_path'${NC}"
+            return 1
+        }
+
+        echo "[$(date '+%F %T')] restored: $original_name -> $restore_path" >> "$RECYCLE_BIN_DIR/recyclebin.log"
+    fi
+
     # Remove metadata
-    sed -i "/^$id,/d" "$METADATA_FILE"
-    echo -e "${GREEN}File with ID '$id' restored successfully${NC}"
+    sed -i "/^$ID,/d" "$METADATA_FILE"
+    echo -e "${GREEN}Successfully restored: $original_name${NC}"
     return 0
 }
 
@@ -373,7 +455,7 @@ display_help() {
     echo "Commands:"
     echo "  delete <path>            Delete file or directory"
     echo "  list [--detailed]        List items in recycle bin"
-    echo "  restore <ID>             Restore file by ID"
+    echo "  restore <ID/filename>    Restore file by ID or filename"
     echo "  empty                    Empty the recycle bin"
     echo "  search [-i] <pattern>    Search for files in recycle bin"
     echo "  help                     Display this help message"
