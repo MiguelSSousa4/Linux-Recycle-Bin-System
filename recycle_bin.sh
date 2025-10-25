@@ -143,6 +143,7 @@ delete_file() {
         # Calculate total size in the files folder, and size in MB of the target
         local total_mb=$(( $(du -sb "$FILES_DIR" 2>/dev/null | cut -f1) / 1024 / 1024 ))
 
+        local size_mb=$((size / 1024 / 1024))
 
         # Read the max_size_mb from metadata
         local MAX_SIZE_MB=$(grep -E '^MAX_SIZE_MB=' "$CONFIG_FILE" | cut -d'=' -f2)
