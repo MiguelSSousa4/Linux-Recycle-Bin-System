@@ -3,7 +3,7 @@
 #################################################
 # Linux Recycle Bin Simulation
 # Author: Alan Marques, Miguel Sousa
-# Date: [Date]
+# Date: 31/10/2025
 # Description: Shell-based recycle bin system
 #################################################
 
@@ -89,6 +89,8 @@ delete_file() {
         return 1
     fi
 
+    local target ID name path deleted size type permissions owner total_mb size_mb MAX_SIZE_MB dest
+
     for target in "$@"; do
         # Error for an invalid target
         if [[ ! -e "$target" ]]; then
@@ -122,11 +124,11 @@ delete_file() {
         fi
 
 
-        # Extract file metadata
-        name=$(basename "$target")
-        path=$(dirname "$(realpath "$target")")
-        deleted=$(date '+%Y-%m-%d %H:%M:%S')
-        size=$(stat -c %s "$target" 2>/dev/null || echo 0)
+    # Extract file metadata
+    name=$(basename "$target")
+    path=$(dirname "$(realpath "$target")")
+    deleted=$(date '+%Y-%m-%d %H:%M:%S')
+    size=$(stat -c %s "$target" 2>/dev/null || echo 0)
 
 
         if [[ -d "$target" ]]; then
@@ -161,7 +163,7 @@ delete_file() {
         fi
 
         # record metadata
-        echo "$ID,$name,$path,$deleted,$size,\"$type\",$permissions,$owner" >> "$METADATA_FILE"
+        echo "$ID,$name,$path,$deleted,$size,$type,$permissions,$owner" >> "$METADATA_FILE"
 
         # write log
         echo "[$(date '+%F %T')] deleted: $target -> $dest" >> "$RECYCLE_BIN_DIR/recyclebin.log"
@@ -183,32 +185,37 @@ delete_file() {
 list_recycled() {
     # verify if recycle bin is empty
     if [[ $(wc -l < "$METADATA_FILE") -le 1 ]]; then
-        echo "${RED}Recycle bin is empty${NC}"
+        echo -e "${RED}Recycle bin is empty${NC}"
         return 0
     fi
 
-    count=0
-    totalsize=0
-    
-    echo "${GREEN}=== Recycle Bin Contents ===${NC}"
+    local count=0
+    local totalsize=0
+    local size_bytes
+    local size_hr
+    local fields
 
+    echo -e "${GREEN}=== Recycle Bin Contents ===${NC}"
 
     # verify if there is the flag --detailed
     if [[ "$1" == "--detailed" ]]; then
 
         # skip header line and read metadata
         while IFS=',' read -r -a fields; do
+            size_bytes=${fields[4]}
+            size_hr=$(numfmt --to=si --suffix=B "$size_bytes")
+
             echo "Id: ${fields[0]}"
             echo "Name: ${fields[1]}"
             echo "Original path: ${fields[2]}"
             echo "Deleted: ${fields[3]}"
-            echo "Size: ${fields[4]}B"
+            echo "Size: $size_hr"
             echo "Type: ${fields[5]}"
             echo "Permissions: ${fields[6]}"
             echo "Owner: ${fields[7]}"
             echo
             ((count++))
-            totalsize=$((totalsize + ${fields[4]}))
+            totalsize=$((totalsize + size_bytes))
         done < <(tail -n +2 "$METADATA_FILE")
 
     # compact table view
@@ -217,18 +224,24 @@ list_recycled() {
         printf "%-20s %-20s %-20s %-10s\n" "--------------------" "--------------------" "--------------------" "----------"
 
         while IFS=',' read -r -a fields; do
-            printf "%-20s %-20s %-20s %-10s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}" "${fields[4]}B"
+            size_bytes=${fields[4]}
+            size_hr=$(numfmt --to=si --suffix=B "$size_bytes")
+
+            printf "%-20s %-20s %-20s %-10s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}" "$size_hr"
             ((count++))
-            totalsize=$((totalsize + ${fields[4]}))
+            totalsize=$((totalsize + size_bytes))
         done  < <(tail -n +2 "$METADATA_FILE")
     fi
 
     echo "-------------------------------------------------------------------------"
+    MAX_SIZE_MB=$(grep -E '^MAX_SIZE_MB=' "$CONFIG_FILE" | cut -d'=' -f2)
+    totalsize_hr=$(numfmt --to=si --suffix=B "$totalsize")
     echo "Total items: $count"
-    echo "Total size : $("$totalsize")B/"
+    echo "Total size : $totalsize_hr / ${MAX_SIZE_MB}MB"
 
     return 0
 }
+
 
 
 #################################################
@@ -296,24 +309,60 @@ empty_recyclebin() {
 #################################################
 
 search_recycled() { 
+    
+    # Check for case-insensitive flag
+    ignore_case=false
+    if [[ $1 == "-i" ]]; then
+        ignore_case=true
+        shift
+    fi
+
     search="$1"
     if [[ -z $search ]]; then
         echo -e "${RED}No search pattern provided${NC}"
-        return 1
-    fi
-    # Search for files in the metadata
-    local results
-    results=$(grep -i "$search" "$METADATA_FILE")
-    if [[ -z $results ]]; then
-        echo -e "${YELLOW}No matching files found${NC}"
         return 0
     fi
 
-    # Display the search results
-    echo -e "${GREEN}Search Results:${NC}"
-    echo "$results"
+    results=()
+    found=0
+
+    # Enable/disable case-insensitive search
+    if $ignore_case; then
+        shopt -s nocasematch  # ignore uppercase/lowercase
+    else
+        shopt -u nocasematch
+    fi
+
+    #Support wildcard patterns
+    pattern="*$search*"
+    # Read each line
+    while IFS=',' read -r id name path deleted size type perms owner; do
+        # Search both filename and path
+        if [[ $name == $pattern || $path == $pattern ]]; then
+            ((found++))
+            results+=("$(printf "%-20s %-20s %-20s\n" "$id" "$name" "$deleted")")
+        fi
+    done < <(tail -n +2 "$METADATA_FILE")
+
+    shopt -u nocasematch
+
+    # If there are no matches
+    if ((found == 0)); then
+        echo -e "${RED}No matches found${NC}"
+        return 0
+    fi
+
+    # Display results in table
+    echo -e "${GREEN}=== Search Results for '$search': ===${NC}\n"
+    printf "%-20s %-20s %-20s\n" "ID" "NAME" "DELETED"
+    printf "%-20s %-20s %-20s\n" "--------------------" "--------------------" "--------------------"
+    for line in "${results[@]}"; do
+        echo "$line"
+    done
+
     return 0
 }
+
 
 #################################################
 # Function: display_help
