@@ -142,7 +142,7 @@ delete_file() {
 
         # Calculate total size in the files folder, and size in MB of the target
         local total_mb=$(( $(du -sb "$FILES_DIR" 2>/dev/null | cut -f1) / 1024 / 1024 ))
-        local size_mb=$(( size / 1024 / 1024 ))
+
 
         # Read the max_size_mb from metadata
         local MAX_SIZE_MB=$(grep -E '^MAX_SIZE_MB=' "$CONFIG_FILE" | cut -d'=' -f2)
@@ -164,7 +164,7 @@ delete_file() {
         echo "$ID,$name,$path,$deleted,$size,$type,$permissions,$owner" >> "$METADATA_FILE"
 
         # write log
-        echo "[$(date '+%F %T')] deleted: $target -> $dest" >> "$RECYCLE_BIN_DIR/recyclebin.log"
+        echo "[$(date '+%F %T')] moved to recycle bin: $target -> $dest" >> "$RECYCLE_BIN_DIR/recyclebin.log"
 
         echo -e "${GREEN}Moved to recycle bin: $name${NC}"
         echo -e "ID: $ID\n"
@@ -375,6 +375,128 @@ restore_file() {
 #################################################
 
 empty_recyclebin() {
+    local total_items=$(( $(wc -l < "$METADATA_FILE")  - 1 ))
+
+    # Check if there are no arguments (empty all with confirmation)
+    if [[ $# -eq 0 ]];then
+        local input  
+
+        # Require user confirmation
+        echo -e "${YELLOW}WARNING: This will permanently delete all $total_items items${NC}"
+        echo "Are you sure? This cannot be undone (y/n): "
+        shopt -s nocasematch
+        read input
+
+        # If yes
+        if [[ "$input" == "y" ]];then
+            # Permanently delete all files
+            rm -rf "$FILES_DIR"/* || {
+                echo -e "${RED}It wasn't possible to empty the recycle bin.${NC}"
+                return 0
+            }
+
+            # Call list function to print table of all files
+            list_recycled
+            echo -e "${GREEN}Recycle bin emptied ($total_items items permanently deleted)${NC}"
+
+            # Update metadata.db
+            sed -i '2,$d' "$METADATA_FILE" || {
+                echo -e "${RED}It wasn't possible to update metadata.db accordingly${NC}"
+            }
+        fi
+        
+        # If no cancel
+        if [[ "$input" == "n" ]];then
+            return 0
+        fi
+
+        # Log deletion operations
+        echo "[$(date '+%F %T')] all items permanently deleted" >> "$RECYCLE_BIN_DIR/recyclebin.log"
+
+        shopt -u nocasematch
+
+    else 
+        local arg1="$1"
+        local arg2="$2"
+
+        # Empty all without confirmation
+        if [[ "$arg1" == "--force" ]];then
+            rm -rf "$FILES_DIR"/* || {
+                echo -e "${RED}It wasn't possible to remove to empty the recycle bin.${NC}"
+                return 0
+            }
+
+            list_recycled
+            echo -e "${GREEN}Recycle bin emptied ($total_items items permanently deleted)${NC}"
+            sed -i '2,$d' "$METADATA_FILE" || {
+                echo -e "${RED}It wasn't possible to update metadata.db accordingly${NC}"
+            }
+
+            echo "[$(date '+%F %T')] all items permanently deleted" >> "$RECYCLE_BIN_DIR/recyclebin.log"
+
+
+        else
+            local line=$(grep "$arg1" "$METADATA_FILE")
+
+            # Find the metadata for the specified ID/filename
+            IFS=',' read -r -a fields <<< "$line"
+            local size="${fields[4]}"
+            local deleted="${fields[3]}"
+            local original_name="${fields[1]}"
+            local ID="${fields[0]}"
+
+            # Permanently delete specific file without confirmation
+            if [[ "$arg2" == "--force" ]];then
+                rm -rf "$FILES_DIR"/"$arg1"  || {
+                    echo -e "${RED}It wasn't possible to remove the file${NC}"
+                    return 0
+                }
+
+                # Print table of the specified file
+                printf "%-20s %-20s %-20s %-10s\n" "ID" "NAME" "DELETED" "SIZE"
+                printf "%-20s %-20s %-20s %-10s\n" "--------------------" "--------------------" "--------------------" "----------"
+                printf "%-20s %-20s %-20s %-10s\n" "$ID" "$original_name" "$deleted" "$size"
+                echo "-------------------------------------------------------------------------"
+
+                
+                
+            #Permanently delete specific file asking for confirmation
+            else 
+                echo -e "${YELLOW}WARNING: This will permanently delete $original_name${NC}"
+                echo "Are you sure? This cannot be undone (y/n): "
+                shopt -s nocasematch
+                read input
+
+                if [[ "$input" == "y" ]];then
+                    rm -rf "$FILES_DIR"/"$arg1"  || {
+                    echo -e "${RED}It wasn't possible to remove the file${NC}"
+                    return 0
+                }
+
+                    printf "%-20s %-20s %-20s %-10s\n" "ID" "NAME" "DELETED" "SIZE"
+                    printf "%-20s %-20s %-20s %-10s\n" "--------------------" "--------------------" "--------------------" "----------"
+                    printf "%-20s %-20s %-20s %-10s\n" "$ID" "$original_name" "$deleted" "$size"
+                    echo "-------------------------------------------------------------------------"
+                fi
+                
+                if [[ "$input" == "n" ]];then
+                    return 0
+                fi
+
+            fi
+
+            echo -e "${GREEN}Recycle bin emptied ($total_items items permanently deleted)${NC}"
+
+            sed -i "/${arg1}/d" "$METADATA_FILE" || {
+                echo -e "${RED}It wasn't possible to update metadata.db accordingly${NC}"
+            }
+
+            echo "[$(date '+%F %T')] permanently deleted: $original_name" >> "$RECYCLE_BIN_DIR/recyclebin.log"
+        fi
+                
+
+    fi
+
     return 0
 }
 
@@ -456,7 +578,7 @@ display_help() {
     echo "  delete <path>            Delete file or directory"
     echo "  list [--detailed]        List items in recycle bin"
     echo "  restore <ID/filename>    Restore file by ID or filename"
-    echo "  empty                    Empty the recycle bin"
+    echo "  empty <ID> [--force ]    Empty the recycle bin"
     echo "  search [-i] <pattern>    Search for files in recycle bin"
     echo "  help                     Display this help message"
     return 0
@@ -486,7 +608,8 @@ main() {
             restore_file "$@"
             ;;
         empty)
-            empty_recyclebin
+            shift
+            empty_recyclebin "$@"
             ;;
         search)
             shift
