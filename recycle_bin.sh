@@ -89,8 +89,6 @@ delete_file() {
         return 1
     fi
 
-    local target ID name path deleted size type permissions owner total_mb size_mb MAX_SIZE_MB dest
-
     for target in "$@"; do
         # Error for an invalid target
         if [[ ! -e "$target" ]]; then
@@ -117,18 +115,18 @@ delete_file() {
         fi
 
         # Generate ID with generate_unique_id function
-        ID=$(generate_unique_id)
+        local ID=$(generate_unique_id)
         if [[ -z "$ID" ]]; then
             echo -e "${RED}Failed to generate unique ID${NC}"
             continue
         fi
 
 
-    # Extract file metadata
-    name=$(basename "$target")
-    path=$(dirname "$(realpath "$target")")
-    deleted=$(date '+%Y-%m-%d %H:%M:%S')
-    size=$(stat -c %s "$target" 2>/dev/null || echo 0)
+        # Extract file metadata
+        local name=$(basename "$target")
+        local path=$(dirname "$(realpath "$target")")
+        local deleted=$(date '+%Y-%m-%d %H:%M:%S')
+        local size=$(stat -c %s "$target" 2>/dev/null || echo 0)
 
 
         if [[ -d "$target" ]]; then
@@ -139,22 +137,22 @@ delete_file() {
             type="file"
         fi
 
-        permissions=$(stat -c %a "$target")
-        owner=$(stat -c %U:%G "$target")
+        local permissions=$(stat -c %a "$target")
+        local owner=$(stat -c %U:%G "$target")
 
         # Calculate total size in the files folder, and size in MB of the target
-        total_mb=$(( $(du -sb "$FILES_DIR" 2>/dev/null | cut -f1) / 1024 / 1024 ))
-        size_mb=$(( size / 1024 / 1024 ))
+        local total_mb=$(( $(du -sb "$FILES_DIR" 2>/dev/null | cut -f1) / 1024 / 1024 ))
+        local size_mb=$(( size / 1024 / 1024 ))
 
         # Read the max_size_mb from metadata
-        MAX_SIZE_MB=$(grep -E '^MAX_SIZE_MB=' "$CONFIG_FILE" | cut -d'=' -f2)
+        local MAX_SIZE_MB=$(grep -E '^MAX_SIZE_MB=' "$CONFIG_FILE" | cut -d'=' -f2)
 
         if (( total_mb + size_mb > MAX_SIZE_MB )); then
             echo -e "${RED}Insufficient disk space${NC}"
             continue
         fi
         
-        dest="$FILES_DIR/$ID"
+        local dest="$FILES_DIR/$ID"
 
         #Move to recycle bin
         if ! mv "$target" "$dest" 2>/dev/null; then
@@ -191,9 +189,6 @@ list_recycled() {
 
     local count=0
     local totalsize=0
-    local size_bytes
-    local size_hr
-    local fields
 
     echo -e "${GREEN}=== Recycle Bin Contents ===${NC}"
 
@@ -202,8 +197,8 @@ list_recycled() {
 
         # skip header line and read metadata
         while IFS=',' read -r -a fields; do
-            size_bytes=${fields[4]}
-            size_hr=$(numfmt --to=si --suffix=B "$size_bytes")
+            local size_bytes=${fields[4]}
+            local size_hr=$(numfmt --to=si --suffix=B "$size_bytes")
 
             echo "Id: ${fields[0]}"
             echo "Name: ${fields[1]}"
@@ -224,8 +219,8 @@ list_recycled() {
         printf "%-20s %-20s %-20s %-10s\n" "--------------------" "--------------------" "--------------------" "----------"
 
         while IFS=',' read -r -a fields; do
-            size_bytes=${fields[4]}
-            size_hr=$(numfmt --to=si --suffix=B "$size_bytes")
+            local size_bytes=${fields[4]}
+            local size_hr=$(numfmt --to=si --suffix=B "$size_bytes")
 
             printf "%-20s %-20s %-20s %-10s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}" "$size_hr"
             ((count++))
@@ -234,8 +229,8 @@ list_recycled() {
     fi
 
     echo "-------------------------------------------------------------------------"
-    MAX_SIZE_MB=$(grep -E '^MAX_SIZE_MB=' "$CONFIG_FILE" | cut -d'=' -f2)
-    totalsize_hr=$(numfmt --to=si --suffix=B "$totalsize")
+    local MAX_SIZE_MB=$(grep -E '^MAX_SIZE_MB=' "$CONFIG_FILE" | cut -d'=' -f2)
+    local totalsize_hr=$(numfmt --to=si --suffix=B "$totalsize")
     echo "Total items: $count"
     echo "Total size : $totalsize_hr / ${MAX_SIZE_MB}MB"
 
@@ -311,20 +306,20 @@ empty_recyclebin() {
 search_recycled() { 
     
     # Check for case-insensitive flag
-    ignore_case=false
+    local ignore_case=false
     if [[ $1 == "-i" ]]; then
         ignore_case=true
         shift
     fi
 
-    search="$1"
+    local search="$1"
     if [[ -z $search ]]; then
         echo -e "${RED}No search pattern provided${NC}"
         return 0
     fi
 
-    results=()
-    found=0
+    local results=()
+    local found=0
 
     # Enable/disable case-insensitive search
     if $ignore_case; then
@@ -334,7 +329,7 @@ search_recycled() {
     fi
 
     #Support wildcard patterns
-    pattern="*$search*"
+    local pattern="*$search*"
     # Read each line
     while IFS=',' read -r id name path deleted size type perms owner; do
         # Search both filename and path
@@ -376,12 +371,12 @@ display_help() {
     echo "Usage: recycle_bin.sh [command] [options]"
     echo
     echo "Commands:"
-    echo "  delete <path>       Delete file or directory"
-    echo "  list [--detailed]   List items in recycle bin"
-    echo "  restore <ID>        Restore file by ID"
-    echo "  empty               Empty the recycle bin"
-    echo "  search <pattern>    Search for files in recycle bin"
-    echo "  help                Display this help message"
+    echo "  delete <path>            Delete file or directory"
+    echo "  list [--detailed]        List items in recycle bin"
+    echo "  restore <ID>             Restore file by ID"
+    echo "  empty                    Empty the recycle bin"
+    echo "  search [-i] <pattern>    Search for files in recycle bin"
+    echo "  help                     Display this help message"
     return 0
 }
 
