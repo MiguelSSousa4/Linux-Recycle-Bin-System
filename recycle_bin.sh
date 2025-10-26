@@ -120,8 +120,7 @@ delete_file() {
             echo -e "${RED}Failed to generate unique ID${NC}"
             continue
         fi
-
-
+        
         # Extract file metadata
         local name=$(basename "$target")
         local path=$(dirname "$(realpath "$target")")
