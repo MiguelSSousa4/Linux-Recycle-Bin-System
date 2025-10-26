@@ -29,7 +29,7 @@ NC='\033[0m' # No Color
 initialize_recyclebin() {
     # Check if recycle bin already exists
     if [[ -d $RECYCLE_BIN_DIR ]];then
-        return 1
+        return 0are you github 
     fi
 
     # Create recycle bin directory and the files directory inside (or print error message)
@@ -89,6 +89,7 @@ delete_file() {
         return 1
     fi
 
+    local target
     for target in "$@"; do
         # Error for an invalid target
         if [[ ! -e "$target" ]]; then
@@ -127,6 +128,7 @@ delete_file() {
         local deleted=$(date '+%Y-%m-%d %H:%M:%S')
         local size=$(stat -c %s "$target" 2>/dev/null || echo 0)
 
+        local type
 
         if [[ -d "$target" ]]; then
             type="directory"
@@ -195,6 +197,7 @@ list_recycled() {
     # verify if there is the flag --detailed
     if [[ "$1" == "--detailed" ]]; then
 
+        local fields
         # skip header line and read metadata
         while IFS=',' read -r -a fields; do
             local size_bytes=${fields[4]}
@@ -252,13 +255,14 @@ restore_file() {
         return 1
     fi
 
-    line=$(grep -F "$target" "$METADATA_FILE")
+    local line=$(grep -F "$target" "$METADATA_FILE")
 
     if [[ -z $line ]]; then
         echo -e "${RED}No file with ID/filename '$target' found in recycle bin${NC}"
         return 1
     fi
 
+    local fields
     # Find the metadata for the specified ID/filename
     IFS=',' read -r -a fields <<< "$line"
     local original_permissions="${fields[6]}"
@@ -418,6 +422,7 @@ empty_recyclebin() {
     else 
         local arg1="$1"
         local arg2="$2"
+        local input
 
         # Empty all without confirmation
         if [[ "$arg1" == "--force" ]];then
@@ -438,6 +443,7 @@ empty_recyclebin() {
         else
             local line=$(grep "$arg1" "$METADATA_FILE")
 
+            local fields
             # Find the metadata for the specified ID/filename
             IFS=',' read -r -a fields <<< "$line"
             local size="${fields[4]}"
@@ -535,11 +541,12 @@ search_recycled() {
     #Support wildcard patterns
     local pattern="*$search*"
     # Read each line
-    while IFS=',' read -r id name path deleted size type perms owner; do
+    local -a fields
+    while IFS=',' read -r -a fields; do
         # Search both filename and path
-        if [[ $name == $pattern || $path == $pattern ]]; then
+        if [[ "${fields[1]}" == "$pattern" || "${fields[2]}" == "$pattern" ]]; then
             ((found++))
-            results+=("$(printf "%-20s %-20s %-20s\n" "$id" "$name" "$deleted")")
+            results+=("$(printf "%-20s %-20s %-20s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}")")
         fi
     done < <(tail -n +2 "$METADATA_FILE")
 
