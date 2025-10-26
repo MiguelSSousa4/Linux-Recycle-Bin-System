@@ -585,6 +585,63 @@ display_help() {
 }
 
 #################################################
+# Function: show_statistics()
+# Description: Displays statistics about the recycle bin
+# Parameters: None
+# Returns: 0
+#################################################
+
+show_statistics() {
+    # Ensure metadata file exists and is not empty
+    if [[ ! -s "$METADATA_FILE" ]]; then
+        echo -e "${YELLOW}No items found in recycle bin${NC}"
+        return 0
+    fi
+
+    echo -e "${BLUE}=== Recycle Bin Statistics ===${NC}"
+
+    # Total items
+    local total_items
+    total_items=$(wc -l < "$METADATA_FILE")
+    echo -e "Total items: ${GREEN}${total_items}${NC}"
+
+    # Total storage used (bytes)
+    local total_size_bytes total_size_mb
+    total_size_bytes=$(awk -F',' '{sum += $5} END {print sum}' "$METADATA_FILE")
+    total_size_mb=$(( total_size_bytes / 1024 / 1024 ))
+
+    # Quota information
+    local MAX_SIZE_MB used_percent
+    MAX_SIZE_MB=$(grep -E '^MAX_SIZE_MB=' "$CONFIG_FILE" | cut -d'=' -f2)
+    MAX_SIZE_MB=${MAX_SIZE_MB:-0}
+    used_percent=0
+    if (( MAX_SIZE_MB > 0 )); then
+        used_percent=$(( total_size_mb * 100 / MAX_SIZE_MB ))
+    fi
+    echo -e "Total storage used: ${GREEN}${total_size_mb} MB${NC} (${used_percent}% of quota)"
+
+    # Breakdown by type
+    local files_count dirs_count
+    files_count=$(grep -c ',file,' "$METADATA_FILE" 2>/dev/null || echo 0)
+    dirs_count=$(grep -c ',directory,' "$METADATA_FILE" 2>/dev/null || echo 0)
+    echo -e "Files: ${GREEN}${files_count}${NC} | Directories: ${GREEN}${dirs_count}${NC}"
+
+    # Oldest and newest items (by deletion date)
+    local oldest newest
+    oldest=$(awk -F',' 'NR==1 {oldest=$4; name=$2} {if ($4 < oldest) {oldest=$4; name=$2}} END {print name " (" oldest ")"}' "$METADATA_FILE")
+    newest=$(awk -F',' 'NR==1 {newest=$4; name=$2} {if ($4 > newest) {newest=$4; name=$2}} END {print name " (" newest ")"}' "$METADATA_FILE")
+    echo -e "Oldest item: ${CYAN}${oldest}${NC}"
+    echo -e "Newest item: ${CYAN}${newest}${NC}"
+
+    # Average file size
+    local avg_size
+    avg_size=$(awk -F',' '{sum+=$5} END {if (NR>0) printf "%.2f", sum/NR/1024}' "$METADATA_FILE")
+    echo -e "Average file size: ${GREEN}${avg_size} KB${NC}"
+
+    echo -e "${BLUE}===============================${NC}"
+}
+
+#################################################
 # Function: main
 # Description: Main program logic
 # Parameters: Command line arguments
