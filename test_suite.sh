@@ -104,16 +104,20 @@ test_empty_recyclebin() {
     echo "=== Test: Empty Recycle Bin ==="
     setup
 
-    # Criar alguns arquivos para deletar
+    # Criar arquivos e enviar para a recycle bin
     echo "file1 content" > "$TEST_DIR/file1.txt"
     echo "file2 content" > "$TEST_DIR/file2.txt"
     $SCRIPT delete "$TEST_DIR/file1.txt"
     $SCRIPT delete "$TEST_DIR/file2.txt"
 
+    FILES_DIR="$HOME/.recycle_bin/files"
+    METADATA_FILE="$HOME/.recycle_bin/metadata.db"
+
     # 1. Teste --force (sem confirmação)
     $SCRIPT empty --force
     assert_success "Empty recycle bin with --force"
-    [ ! -f "$TEST_DIR/file1.txt" ] && [ ! -f "$TEST_DIR/file2.txt" ] && echo "✓ Files permanently deleted with --force"
+    [ ! "$(ls -A "$FILES_DIR")" ] && echo "✓ Files permanently deleted from recycle bin"
+    [ "$(wc -l < "$METADATA_FILE")" -eq 1 ] && echo "✓ metadata.db cleared except header"
 
     # Recriar arquivos para próximo teste
     echo "file1 content" > "$TEST_DIR/file1.txt"
@@ -124,7 +128,8 @@ test_empty_recyclebin() {
     # 2. Teste com confirmação 'y'
     echo "y" | $SCRIPT empty
     assert_success "Empty recycle bin with confirmation 'y'"
-    [ ! -f "$TEST_DIR/file1.txt" ] && [ ! -f "$TEST_DIR/file2.txt" ] && echo "✓ Files permanently deleted after confirmation 'y'"
+    [ ! "$(ls -A "$FILES_DIR")" ] && echo "✓ Files permanently deleted from recycle bin after confirmation 'y'"
+    [ "$(wc -l < "$METADATA_FILE")" -eq 1 ] && echo "✓ metadata.db cleared except header"
 
     # 3. Teste com confirmação 'n' (cancelamento)
     echo "file1 content" > "$TEST_DIR/file1.txt"
@@ -133,9 +138,11 @@ test_empty_recyclebin() {
     $SCRIPT delete "$TEST_DIR/file2.txt"
     echo "n" | $SCRIPT empty
     assert_success "Empty recycle bin cancelled with 'n'"
-    [ -f "$HOME/.recycle_bin/files/file1.txt" ] && [ -f "$HOME/.recycle_bin/files/file1.txt" ] && echo "✓ Files not deleted after confirmation 'n'"
+    [ "$(ls -A "$FILES_DIR")" ] && echo "✓ Files remain in recycle bin after cancelling"
+    [ "$(wc -l < "$METADATA_FILE")" -gt 1 ] && echo "✓ metadata.db unchanged after cancelling"
 
 }
+
 
 
 # Run all tests
