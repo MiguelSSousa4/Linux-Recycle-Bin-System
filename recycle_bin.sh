@@ -117,8 +117,8 @@ delete_file() {
         fi
 
         # Generate ID with generate_unique_id function
-        local ID=$(generate_unique_id)
-        if [[ -z "$ID" ]]; then
+        local id=$(generate_unique_id)
+        if [[ -z "$id" ]]; then
         echo -e "${RED}Failed to generate unique ID${NC}"
             continue
         fi
@@ -145,7 +145,7 @@ delete_file() {
         local size_mb=$((size / 1024 / 1024))
 
     
-        free_mb=$(df -Pm "$FILES_DIR" | awk 'NR==2 {print $4}')
+        local free_mb=$(df -Pm "$FILES_DIR" | awk 'NR==2 {print $4}')
 
 
         if (( free_mb < size_mb )); then
@@ -153,7 +153,7 @@ delete_file() {
             continue
         fi
         
-        local dest="$FILES_DIR/$ID"
+        local dest="$FILES_DIR/$id"
 
         #Move to recycle bin
         if ! mv "$target" "$dest" 2>/dev/null; then
@@ -162,13 +162,13 @@ delete_file() {
         fi
 
         # record metadata
-        echo "$ID,$name,$path,$deleted,$size,$type,$permissions,$owner" >> "$METADATA_FILE"
+        echo "$id,$name,$path,$deleted,$size,$type,$permissions,$owner" >> "$METADATA_FILE"
 
         # write log
         echo "[$(date '+%F %T')] moved to recycle bin: $target -> $dest" >> "$RECYCLE_BIN_DIR/recyclebin.log"
 
         echo -e "${GREEN}Moved to recycle bin: $name${NC}"
-        echo -e "ID: $ID\n"
+        echo -e "ID: $id\n"
 
     # Call check_quota to verify if recycle bin exceeds MAX_SIZE_MB
     check_quota
@@ -268,8 +268,8 @@ restore_file() {
     local original_permissions="${fields[6]}"
     local original_path="${fields[2]}"
     local original_name="${fields[1]}"
-    local ID="${fields[0]}"
-    local recycle_path="$FILES_DIR/$ID"
+    local id="${fields[0]}"
+    local recycle_path="$FILES_DIR/$id"
     local restore_path="$original_path/$original_name"
     
     # Check if recycle file exists
@@ -366,7 +366,7 @@ restore_file() {
     fi
 
     # Remove metadata
-    sed -i "/^$ID,/d" "$METADATA_FILE"
+    sed -i "/^$id,/d" "$METADATA_FILE"
     echo -e "${GREEN}Successfully restored: $original_name${NC}"
     return 0
 }
@@ -449,7 +449,7 @@ empty_recyclebin() {
             local size="${fields[4]}B"
             local deleted="${fields[3]}"
             local original_name="${fields[1]}"
-            local ID="${fields[0]}"
+            local id="${fields[0]}"
 
             # Permanently delete specific file without confirmation
             if [[ "$arg2" == "--force" ]];then
@@ -461,7 +461,7 @@ empty_recyclebin() {
                 # Print table of the specified file
                 printf "%-20s %-20s %-20s %-10s\n" "ID" "NAME" "DELETED" "SIZE"
                 printf "%-20s %-20s %-20s %-10s\n" "--------------------" "--------------------" "--------------------" "----------"
-                printf "%-20s %-20s %-20s %-10s\n" "$ID" "$original_name" "$deleted" "$size"
+                printf "%-20s %-20s %-20s %-10s\n" "$id" "$original_name" "$deleted" "$size"
                 echo "-------------------------------------------------------------------------"
 
                 
@@ -481,7 +481,7 @@ empty_recyclebin() {
 
                     printf "%-20s %-20s %-20s %-10s\n" "ID" "NAME" "DELETED" "SIZE"
                     printf "%-20s %-20s %-20s %-10s\n" "--------------------" "--------------------" "--------------------" "----------"
-                    printf "%-20s %-20s %-20s %-10s\n" "$ID" "$original_name" "$deleted" "$size"
+                    printf "%-20s %-20s %-20s %-10s\n" "$id" "$original_name" "$deleted" "$size"
                 echo "-------------------------------------------------------------------------"
                 fi
                 
@@ -563,7 +563,7 @@ search_recycled() {
     printf "%-20s %-20s %-20s\n" "ID" "NAME" "DELETED"
     printf "%-20s %-20s %-20s\n" "--------------------" "--------------------" "--------------------"
     for line in "${results[@]}"; do
-    echo "$line"
+        echo "$line"
     done
 
     return 0
@@ -667,7 +667,7 @@ auto_cleanup() {
     local count=0
     local print_header="true"
     while IFS=',' read -r -a fields; do
-        local ID="${fields[0]}"
+        local id="${fields[0]}"
         local original_name="${fields[1]}"
         local deleted="${fields[3]}"
         local size="${fields[4]}B"
@@ -678,7 +678,7 @@ auto_cleanup() {
 
         # Delete if item is older than RETENTION_DAYS
         if (( diff_days > max_days ));then
-            rm -- "$FILES_DIR/$ID" 2>/dev/null
+            rm -- "$FILES_DIR/$id" 2>/dev/null
             if [[ "$print_header" == "true" ]];then
                 echo -e "${GREEN}=== Cleanup summary ===${NC}"
                 printf "%-20s %-20s %-20s %-10s\n" "ID" "NAME" "DELETED" "SIZE"
@@ -687,10 +687,10 @@ auto_cleanup() {
             fi
 
             # Provide cleanup summary
-            printf "%-20s %-20s %-20s %-10s\n" "$ID" "$original_name" "$deleted" "$size"
+            printf "%-20s %-20s %-20s %-10s\n" "$id" "$original_name" "$deleted" "$size"
 
             ((count++))
-            sed -i "/${ID}/d" "$METADATA_FILE" || {
+            sed -i "/${id}/d" "$METADATA_FILE" || {
                 echo -e "${RED}It wasn't possible to update metadata.db accordingly${NC}"
             }
 
