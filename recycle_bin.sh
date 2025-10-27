@@ -28,7 +28,7 @@ NC='\033[0m' # No Color
 
 initialize_recyclebin() {
     # Check if recycle bin already exists
-    if [[ -d $RECYCLE_BIN_DIR ]]; then
+    if [[ -d "$RECYCLE_BIN_DIR" ]]; then
         return 0
     fi
 
@@ -85,7 +85,7 @@ generate_unique_id() {
         return 1
     }
 
-    if [[ -z $ts || -z $random_str ]]; then
+    if [[ -z "$ts" || -z "$random_str" ]]; then
     echo -e "${RED}Wasn't possible to generate unique ID${NC}"
         return 1
     fi
@@ -196,7 +196,7 @@ delete_file() {
 
         #Move to recycle bin
         if ! mv "$target" "$dest" 2>/dev/null; then
-            echo -e "${RED}Wasn't possible to move $target${NC}"
+            echo -e "${RED}Wasn't possible to move '$target'${NC}"
             continue
         fi
 
@@ -207,7 +207,7 @@ delete_file() {
         }
 
         # write log
-        echo "[$(date '+%F %T')] moved to recycle bin: $target -> $dest" >> "$RECYCLE_BIN_DIR/recyclebin.log" || {
+        echo "[$(date '+%F %T')] moved to recycle bin: '$target' -> '$dest'" >> "$RECYCLE_BIN_DIR/recyclebin.log" || {
             echo -e "${RED}Wasn't possible to update log${NC}"
             return 1
         }
@@ -229,6 +229,12 @@ delete_file() {
 #################################################
 
 list_recycled() {
+    
+    if [[ -n "$1" && "$1" != "--detailed" ]]; then
+        echo -e "${RED}Invalid option: $1${NC}"
+        return 1
+    fi
+
     # verify if recycle bin is empty
     if [[ $(wc -l < "$METADATA_FILE") -le 1 ]]; then
     echo -e "${RED}Recycle bin is empty${NC}"
@@ -359,7 +365,7 @@ restore_file() {
     fi
 
     # Handle disk space issues
-    local file_size_bytes=${fields[4]}
+    local file_size_bytes="${fields[4]}"
     local avail_bytes
     avail_bytes=$(df --output=avail -B1 "$original_path" | tail -1) || {
         echo -e "${RED}Wasn't possible to get available bytes${NC}"
@@ -398,7 +404,7 @@ restore_file() {
                 return 1
             }
             # Write log
-            echo "[$(date '+%F %T')] restored: $original_name -> $restore_path" >> "$RECYCLE_BIN_DIR/recyclebin.log" || {
+            echo "[$(date '+%F %T')] restored: '$original_name' -> '$restore_path'" >> "$RECYCLE_BIN_DIR/recyclebin.log" || {
                 echo -e "${RED}Wasn't possible to update log${NC}"
                 return 1
             }
@@ -591,7 +597,7 @@ empty_recyclebin() {
                 return 1
             }
 
-            echo "[$(date '+%F %T')] permanently deleted: $original_name" >> "$RECYCLE_BIN_DIR/recyclebin.log" || {
+            echo "[$(date '+%F %T')] permanently deleted: '$original_name'" >> "$RECYCLE_BIN_DIR/recyclebin.log" || {
                 echo -e "${RED}Wasn't possible to update log${NC}"
                 return 1
             }
@@ -619,7 +625,7 @@ search_recycled() {
     fi
 
     local search="$1"
-    if [[ -z $search ]]; then
+    if [[ -z "$search" ]]; then
     echo -e "${RED}No search pattern provided${NC}"
         return 0
     fi
