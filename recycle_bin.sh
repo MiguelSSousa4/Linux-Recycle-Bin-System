@@ -722,9 +722,12 @@ check_quota() {
     local max_size="${fields[1]}"
     local actual_size=$(du -sm "$FILES_DIR" | cut -f1)
 
-    if (( actual_size > max_size));then
+    # Check if recycle bin exceeds max_size
+    if (( actual_size > max_size ));then
+        # Display warning
         echo -e "${RED}WARNING: quota exceeded${NC}"
         echo -e "${YELLOW}Triggering auto_cleanup...${NC}"
+        # Trigger auto_cleanup
         auto_cleanup
 
     else
