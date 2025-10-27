@@ -66,6 +66,28 @@ test_list_empty() {
     assert_success "List empty recycle bin"
 }
 
+test_list_not_empty() {
+    echo "=== Test: List Non-Empty Bin ==="
+    setup
+
+    echo "content" > "$TEST_DIR/file1.txt"
+    echo "another content" > "$TEST_DIR/file2.txt"
+
+
+    $SCRIPT delete "$TEST_DIR/file1.txt"
+    $SCRIPT delete "$TEST_DIR/file2.txt"
+
+
+    OUTPUT=$($SCRIPT list)
+    $SCRIPT list
+
+    assert_success "List non-empty recycle bin"
+
+    if echo "$OUTPUT" | grep -q "file1.txt" && echo "$OUTPUT" | grep -q "file2.txt"; then
+        echo "✓ Both file1.txt and file2.txt appear in recycle bin list"
+    fi
+}
+
 test_restore_file() {
     echo "=== Test: Restore File ==="
     setup
@@ -79,10 +101,43 @@ test_restore_file() {
 }
 
 test_empty_recyclebin() {
-    echo "=== Test: Restore File ==="
+    echo "=== Test: Empty Recycle Bin ==="
     setup
-    $SCRIPT
+
+    # Criar alguns arquivos para deletar
+    echo "file1 content" > "$TEST_DIR/file1.txt"
+    echo "file2 content" > "$TEST_DIR/file2.txt"
+    $SCRIPT delete "$TEST_DIR/file1.txt"
+    $SCRIPT delete "$TEST_DIR/file2.txt"
+
+    # 1. Teste --force (sem confirmação)
+    $SCRIPT empty --force
+    assert_success "Empty recycle bin with --force"
+    [ ! -f "$TEST_DIR/file1.txt" ] && [ ! -f "$TEST_DIR/file2.txt" ] && echo "✓ Files permanently deleted with --force"
+
+    # Recriar arquivos para próximo teste
+    echo "file1 content" > "$TEST_DIR/file1.txt"
+    echo "file2 content" > "$TEST_DIR/file2.txt"
+    $SCRIPT delete "$TEST_DIR/file1.txt"
+    $SCRIPT delete "$TEST_DIR/file2.txt"
+
+    # 2. Teste com confirmação 'y'
+    echo "y" | $SCRIPT empty
+    assert_success "Empty recycle bin with confirmation 'y'"
+    [ ! -f "$TEST_DIR/file1.txt" ] && [ ! -f "$TEST_DIR/file2.txt" ] && echo "✓ Files permanently deleted after confirmation 'y'"
+
+    # 3. Teste com confirmação 'n' (cancelamento)
+    echo "file1 content" > "$TEST_DIR/file1.txt"
+    echo "file2 content" > "$TEST_DIR/file2.txt"
+    $SCRIPT delete "$TEST_DIR/file1.txt"
+    $SCRIPT delete "$TEST_DIR/file2.txt"
+    echo "n" | $SCRIPT empty
+    assert_success "Empty recycle bin cancelled with 'n'"
+    [ -f "$HOME/.recycle_bin/files/file1.txt" ] && [ -f "$HOME/.recycle_bin/files/file1.txt" ] && echo "✓ Files not deleted after confirmation 'n'"
+
 }
+
+
 # Run all tests
 echo "========================================="
 echo " Recycle Bin Test Suite"
@@ -90,7 +145,9 @@ echo "========================================="
 test_initialization
 test_delete_file
 test_list_empty
+test_list_not_empty
 test_restore_file
+test_empty_recyclebin
 # Add more test functions here
 teardown
 echo "========================================="

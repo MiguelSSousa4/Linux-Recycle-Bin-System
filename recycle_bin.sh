@@ -825,7 +825,7 @@ auto_cleanup() {
 
     if (( count == 0 ));then
         echo -e "${YELLOW}No items were older than retention days${NC}"
-        return 1
+        return 0
     fi
 
     return 0
