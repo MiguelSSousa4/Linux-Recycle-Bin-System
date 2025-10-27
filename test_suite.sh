@@ -143,6 +143,47 @@ test_empty_recyclebin() {
 
 }
 
+test_search_recycled() {
+    echo "=== Test: Search Recycled ==="
+    setup
+
+    # Criar arquivos e enviar para recycle bin
+    echo "apple content" > "$TEST_DIR/apple.txt"
+    echo "banana content" > "$TEST_DIR/banana.txt"
+    echo "cherry content" > "$TEST_DIR/Cherry.txt"
+    $SCRIPT delete "$TEST_DIR/apple.txt"
+    $SCRIPT delete "$TEST_DIR/banana.txt"
+    $SCRIPT delete "$TEST_DIR/Cherry.txt"
+
+    FILES_DIR="$HOME/.recycle_bin/files"
+    METADATA_FILE="$HOME/.recycle_bin/metadata.db"
+
+    # 1. Pesquisa exata
+    OUTPUT=$($SCRIPT search apple.txt)
+    assert_success "Search for exact file 'apple.txt'"
+    echo "$OUTPUT" | grep -q "apple.txt" && echo "✓ Found apple.txt"
+
+    # 2. Pesquisa parcial (wildcard)
+    OUTPUT=$($SCRIPT search "ban")
+    assert_success "Search for partial pattern 'ban'"
+    echo "$OUTPUT" | grep -q "banana.txt" && echo "✓ Found banana.txt with partial match"
+
+    # 3. Pesquisa sem resultados
+    OUTPUT=$($SCRIPT search "orange")
+    assert_success "Search for non-existing file 'orange'"
+    echo "$OUTPUT" | grep -q "No matches found" && echo "✓ Correctly reported no matches"
+
+    # 4. Pesquisa ignorando maiúsculas/minúsculas
+    OUTPUT=$($SCRIPT search -i "cherry")
+    assert_success "Case-insensitive search for 'cherry'"
+    echo "$OUTPUT" | grep -q "Cherry.txt" && echo "✓ Found Cherry.txt ignoring case"
+
+    # 5. Sem padrão fornecido
+    OUTPUT=$($SCRIPT search)
+    assert_success "Search called with no pattern"
+    echo "$OUTPUT" | grep -q "No search pattern provided" && echo "✓ Correctly handled empty search pattern"
+
+}
 
 
 # Run all tests
@@ -155,6 +196,7 @@ test_list_empty
 test_list_not_empty
 test_restore_file
 test_empty_recyclebin
+test_search_recycled
 # Add more test functions here
 teardown
 echo "========================================="

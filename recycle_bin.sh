@@ -647,7 +647,7 @@ search_recycled() {
     local -a fields
     while IFS=',' read -r -a fields; do
         # Search both filename and path
-        if [[ "${fields[1]}" == "$pattern" || "${fields[2]}" == "$pattern" ]]; then
+        if [[ "${fields[1]}" == $pattern || "${fields[2]}" == $pattern ]]; then
             ((found++))
             results+=("$(printf "%-20s %-20s %-20s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}")")
         fi
