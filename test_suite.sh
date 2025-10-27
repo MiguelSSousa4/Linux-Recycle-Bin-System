@@ -185,6 +185,86 @@ test_search_recycled() {
 
 }
 
+test_auto_cleanup() {
+    echo "=== Test: Auto Cleanup ==="
+    setup
+    # Criar arquivos e enviar para recycle bin com datas simuladas
+    echo "old file" > "$TEST_DIR/old.txt"
+    echo "recent file" > "$TEST_DIR/recent.txt"
+    $SCRIPT delete "$TEST_DIR/old.txt"
+    $SCRIPT delete "$TEST_DIR/recent.txt"
+
+    FILES_DIR="$HOME/.recycle_bin/files"
+    METADATA_FILE="$HOME/.recycle_bin/metadata.db"
+    CONFIG_FILE="$HOME/.recycle_bin/config"
+    RECYCLE_BIN_DIR="$HOME/.recycle_bin"
+
+    # Criar config com RETENTION_DAYS=7
+    echo "RETENTION_DAYS=7" > "$CONFIG_FILE"
+
+    # Alterar a data de 'old.txt' para 10 dias atrás
+    OLD_ID=$($SCRIPT list | grep "old.txt" | awk '{print $1}')
+    RECENT_ID=$($SCRIPT list | grep "recent.txt" | awk '{print $1}')
+
+    # Manipular metadata.db para datas simuladas
+    OLD_DATE=$(date -d "10 days ago" '+%Y-%m-%d %H:%M:%S')
+    RECENT_DATE=$(date -d "2 days ago" '+%Y-%m-%d %H:%M:%S')
+    sed -i "s|${OLD_ID},old.txt,.*|${OLD_ID},old.txt,${FILES_DIR}/${OLD_ID},${OLD_DATE},0B|" "$METADATA_FILE"
+    sed -i "s|${RECENT_ID},recent.txt,.*|${RECENT_ID},recent.txt,${FILES_DIR}/${RECENT_ID},${RECENT_DATE},0B|" "$METADATA_FILE"
+
+
+    # 1. Executar auto cleanup
+    OUTPUT=$($SCRIPT cleanup)
+    assert_success "Auto cleanup executed"
+
+    # Verificar que o arquivo antigo foi removido
+    [ ! -f "$FILES_DIR/$OLD_ID" ] && echo "✓ Old file removed"
+    [ -f "$FILES_DIR/$RECENT_ID" ] && echo "✓ Recent file kept"
+
+    # Verificar metadata.db
+    grep -q "$OLD_ID" "$METADATA_FILE" || echo "✓ Old file removed from metadata"
+    grep -q "$RECENT_ID" "$METADATA_FILE" && echo "✓ Recent file still in metadata"
+
+    # Verificar log
+    grep -q "permanently deleted: old.txt" "$RECYCLE_BIN_DIR/recyclebin.log" && echo "✓ Log updated for old file"
+}
+
+test_check_quota() {
+    echo "=== Test: Check Quota ==="
+    setup
+
+    # Criar arquivos pequenos (simulação)
+    echo "small file" > "$TEST_DIR/file1.txt"
+    echo "small file" > "$TEST_DIR/file2.txt"
+
+    $SCRIPT delete "$TEST_DIR/file1.txt" "$TEST_DIR/file2.txt"
+    FILES_DIR="$HOME/.recycle_bin/files"
+    METADATA_FILE="$HOME/.recycle_bin/metadata.db"
+    CONFIG_FILE="$HOME/.recycle_bin/config"
+    RECYCLE_BIN_DIR="$HOME/.recycle_bin"
+
+
+    # 1. Config com MAX_SIZE_MB=100 (uso abaixo do limite)
+    echo "MAX_SIZE_MB=100" > "$CONFIG_FILE"
+
+    OUTPUT=$($SCRIPT quota)
+    assert_success "Check quota below limit"
+    echo "$OUTPUT" | grep -q "Recycle bin usage" && echo "✓ Usage printed correctly"
+
+    # 2. Config com MAX_SIZE_MB=0 (forçar quota excedida)
+    echo "MAX_SIZE_MB=0" > "$CONFIG_FILE"
+
+    # Criar arquivo grande fictício
+    dd if=/dev/zero of="$TEST_DIR/large_file.txt" bs=1M count=1 &> /dev/null
+    $SCRIPT delete "$TEST_DIR/large_file.txt"
+
+    OUTPUT=$($SCRIPT quota)
+    assert_success "Check quota above limit triggers auto_cleanup"
+    echo "$OUTPUT" | grep -q "WARNING: quota exceeded" && echo "✓ Warning printed"
+    echo "$OUTPUT" | grep -q "Triggering auto_cleanup" && echo "✓ auto_cleanup triggered"
+
+}
+
 
 # Run all tests
 echo "========================================="
@@ -197,6 +277,8 @@ test_list_not_empty
 test_restore_file
 test_empty_recyclebin
 test_search_recycled
+test_auto_cleanup
+test_check_quota
 # Add more test functions here
 teardown
 echo "========================================="
