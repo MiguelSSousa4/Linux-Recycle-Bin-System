@@ -144,7 +144,7 @@ delete_file() {
 
         local size_mb=$((size / 1024 / 1024))
 
-        # Get available space (in MB) on the filesystem containing $FILES_DIR
+    
         free_mb=$(df -Pm "$FILES_DIR" | awk 'NR==2 {print $4}')
 
 
@@ -157,7 +157,7 @@ delete_file() {
 
         #Move to recycle bin
         if ! mv "$target" "$dest" 2>/dev/null; then
-        echo -e "${RED}move failed for $target${NC}"
+            echo -e "${RED}move failed for $target${NC}"
             continue
         fi
 
@@ -169,8 +169,10 @@ delete_file() {
 
         echo -e "${GREEN}Moved to recycle bin: $name${NC}"
         echo -e "ID: $ID\n"
-    done
 
+    # Call check_quota to verify if recycle bin exceeds MAX_SIZE_MB
+    check_quota
+    done
     return 0
 }
 
@@ -585,6 +587,8 @@ display_help() {
     echo "  restore <ID/filename>    Restore file by ID or filename"
     echo "  empty <ID> [--force ]    Empty the recycle bin"
     echo "  search [-i] <pattern>    Search for files in recycle bin"
+    echo "  cleanup                  automatically delete items older than RETENTION_DAYS"
+    echo "  quota                    check if recycle bin exceeds MAX_SIZE_MB"
     echo "  help                     Display this help message"
     return 0
 }
@@ -657,6 +661,7 @@ auto_cleanup() {
     # Read retention period from config file
     local line=$(grep "RETENTION_DAYS" "$CONFIG_FILE")
     
+    local fields
     IFS='=' read -r -a fields <<< "$line"
     local max_days="${fields[1]}"
     local count=0
@@ -695,12 +700,38 @@ auto_cleanup() {
     done < <(tail -n +2 "$METADATA_FILE")
 
     if (( count == 0 ));then
-        echo -e "${YELLOW}No items were older than retention days{$NC}"
+        echo -e "${YELLOW}No items were older than retention days${NC}"
         return 1
     fi
 
     return 0
+}
 
+#################################################
+# Function: check_quota
+# Description: Check if recycle bin exceeds MAX_SIZE_MB
+# Parameters: None
+# Returns: 0 on success
+#################################################
+
+check_quota() {
+    local line=$(grep "MAX_SIZE_MB" "$CONFIG_FILE")
+
+    local fields
+    IFS='=' read -r -a fields <<< "$line"
+    local max_size="${fields[1]}"
+    local actual_size=$(du -sm "$FILES_DIR" | cut -f1)
+
+    if (( actual_size > max_size));then
+        echo -e "${RED}WARNING: quota exceeded${NC}"
+        echo -e "${YELLOW}Triggering auto_cleanup...${NC}"
+        auto_cleanup
+
+    else
+        echo "Recycle bin usage: ${actual_size}MB / ${max_size}MB"
+    fi
+
+    return 0
 }
 
 #################################################
@@ -735,10 +766,16 @@ main() {
             search_recycled "$@"
             ;;  
         help)
+            shift
             display_help
             ;;
         cleanup)
+            shift
             auto_cleanup
+            ;;
+        quota)
+            shift
+            check_quota
             ;;
         *)
             echo -e "${RED}Invalid option. Use 'help' for usage information.${NC}"

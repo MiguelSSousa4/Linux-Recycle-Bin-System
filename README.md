@@ -7,7 +7,7 @@ Miguel Sousa
 125624
 
 ## Description
-This system will replicate the functionality of the Windows Recycle Bin, allowing users to safely delete files with the ability to reste them before permanent deletion.
+This system will replicate the functionality of the Windows Recycle Bin, allowing users to safely delete files with the ability to restore them before permanent deletion.
 
 ## Installation
 [How to install/setup]
