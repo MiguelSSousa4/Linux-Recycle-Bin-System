@@ -1,4 +1,5 @@
 #!/bin/bash
+set -e
 
 #################################################
 # Linux Recycle Bin Simulation
@@ -829,6 +830,7 @@ auto_cleanup() {
 
     return 0
 }
+
 
 #################################################
 # Function: check_quota
