@@ -266,7 +266,7 @@ list_recycled() {
             echo "Size: $size_hr"
             echo "Type: ${fields[5]}"
             echo "Permissions: ${fields[6]}"
-            echo "Owner: ${fields[7]}"
+            echo -e "Owner: ${fields[7]}\n"
             ((count++))
             totalsize=$((totalsize + size_bytes))
         done < <(tail -n +2 "$METADATA_FILE") || {
@@ -713,12 +713,14 @@ show_statistics() {
         return 0
     fi
 
-    echo -e "${NC}=== Recycle Bin Statistics ===${NC}"
+    echo -e "${GREEN}=== Recycle Bin Statistics ===${NC}"
 
     # Total items
     local total_items
-    total_items=$(wc -l < "$METADATA_FILE")
-    echo -e "Total items: ${NC}${total_items}${NC}"
+    local lines=$(wc -l < "$METADATA_FILE")
+    total_items=$(( lines > 0 ? lines - 1 : 0 ))
+    echo -e "Total items: total_items"
+
 
     # Total storage used (bytes)
     local total_size_bytes total_size_mb
@@ -853,8 +855,15 @@ check_quota() {
         return 1
     }
 
+    # Total storage used (bytes)
+    local total_size_bytes=$(awk -F',' '{sum += $5} END {print sum}' "$METADATA_FILE") || {
+        echo -e "${RED}Wasn't possible to get total size in bytes${NC}"
+        return 1
+    }
+    local total_size_mb=$(( total_size_bytes / 1024 / 1024 ))
+
     # Check if recycle bin exceeds max_size
-    if (( actual_size > max_size ));then
+    if (( totak_size_mb > max_size ));then
         # Display warning
         echo -e "${RED}WARNING: quota exceeded${NC}"
         echo -e "${YELLOW}Triggering auto_cleanup...${NC}"
@@ -910,6 +919,10 @@ main() {
         quota)
             shift
             check_quota
+            ;;
+        stats)
+            shift
+            show_statistics
             ;;
         *)
             echo -e "${RED}Invalid option. Use 'help' for usage information.${NC}"
