@@ -873,7 +873,7 @@ check_quota() {
         auto_cleanup
 
     else
-        echo "Recycle bin usage: ${}MB / ${max_size}MB"
+        echo "Recycle bin usage: ${total_size_mb}MB / ${max_size}MB"
     fi
 
     return 0
