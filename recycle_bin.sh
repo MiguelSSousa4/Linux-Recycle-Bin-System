@@ -719,7 +719,7 @@ show_statistics() {
     local total_items
     local lines=$(wc -l < "$METADATA_FILE")
     total_items=$(( lines > 0 ? lines - 1 : 0 ))
-    echo -e "Total items: total_items"
+    echo "Total items: $total_items"
 
 
     # Total storage used (bytes)
@@ -740,22 +740,24 @@ show_statistics() {
     # Breakdown by type
     local files_count dirs_count
     files_count=$(grep -c ',file,' "$METADATA_FILE" 2>/dev/null || echo 0)
-    dirs_count=$(grep -c ',directory,' "$METADATA_FILE" 2>/dev/null || echo 0)
-    echo -e "Files: ${GREEN}${files_count}${NC} | Directories: ${GREEN}${dirs_count}${NC}"
-
+    
+    
     # Oldest and newest items (by deletion date)
     local oldest newest
     oldest=$(awk -F',' 'NR==1 {oldest=$4; name=$2} {if ($4 < oldest) {oldest=$4; name=$2}} END {print name " (" oldest ")"}' "$METADATA_FILE")
-    newest=$(awk -F',' 'NR==1 {newest=$4; name=$2} {if ($4 > newest) {newest=$4; name=$2}} END {print name " (" newest ")"}' "$METADATA_FILE")
+    newest=$(awk -F',' 'NR>1 {if ($4 > newest || NR==2) {newest=$4; name=$2}} END {print name " (" newest ")"}' "$METADATA_FILE"
+)
     echo -e "Oldest item: ${NC}${oldest}${NC}"
     echo -e "Newest item: ${NC}${newest}${NC}"
 
     # Average file size
     local avg_size
-    avg_size=$(awk -F',' '{sum+=$5} END {if (NR>0) printf "%.2f", sum/NR/1024}' "$METADATA_FILE")
+    avg_size=$(awk -F',' 'NR>1 {sum+=$5; count++} END {if (count>0) printf "%.2f", sum/count/1024}' "$METADATA_FILE")
+
+
     echo -e "Average file size: ${GREEN}${avg_size} KB${NC}"
 
-    echo -e "${NC}===============================${NC}"
+    echo -e "$===============================$"
 }
 
 #################################################
@@ -863,7 +865,7 @@ check_quota() {
     local total_size_mb=$(( total_size_bytes / 1024 / 1024 ))
 
     # Check if recycle bin exceeds max_size
-    if (( totak_size_mb > max_size ));then
+    if (( total_size_mb > max_size ));then
         # Display warning
         echo -e "${RED}WARNING: quota exceeded${NC}"
         echo -e "${YELLOW}Triggering auto_cleanup...${NC}"
@@ -871,7 +873,7 @@ check_quota() {
         auto_cleanup
 
     else
-        echo "Recycle bin usage: ${actual_size}MB / ${max_size}MB"
+        echo "Recycle bin usage: ${}MB / ${max_size}MB"
     fi
 
     return 0
