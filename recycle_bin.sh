@@ -607,12 +607,12 @@ show_statistics() {
         return 0
     fi
 
-    echo -e "${BLUE}=== Recycle Bin Statistics ===${NC}"
+    echo -e "${NC}=== Recycle Bin Statistics ===${NC}"
 
     # Total items
     local total_items
     total_items=$(wc -l < "$METADATA_FILE")
-    echo -e "Total items: ${GREEN}${total_items}${NC}"
+    echo -e "Total items: ${NC}${total_items}${NC}"
 
     # Total storage used (bytes)
     local total_size_bytes total_size_mb
@@ -639,15 +639,15 @@ show_statistics() {
     local oldest newest
     oldest=$(awk -F',' 'NR==1 {oldest=$4; name=$2} {if ($4 < oldest) {oldest=$4; name=$2}} END {print name " (" oldest ")"}' "$METADATA_FILE")
     newest=$(awk -F',' 'NR==1 {newest=$4; name=$2} {if ($4 > newest) {newest=$4; name=$2}} END {print name " (" newest ")"}' "$METADATA_FILE")
-    echo -e "Oldest item: ${CYAN}${oldest}${NC}"
-    echo -e "Newest item: ${CYAN}${newest}${NC}"
+    echo -e "Oldest item: ${NC}${oldest}${NC}"
+    echo -e "Newest item: ${NC}${newest}${NC}"
 
     # Average file size
     local avg_size
     avg_size=$(awk -F',' '{sum+=$5} END {if (NR>0) printf "%.2f", sum/NR/1024}' "$METADATA_FILE")
     echo -e "Average file size: ${GREEN}${avg_size} KB${NC}"
 
-    echo -e "${BLUE}===============================${NC}"
+    echo -e "${NC}===============================${NC}"
 }
 
 #################################################
