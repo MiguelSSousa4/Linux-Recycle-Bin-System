@@ -1,4 +1,5 @@
 #!/bin/bash
+set -e
 
 #################################################
 # Linux Recycle Bin Simulation
@@ -28,47 +29,65 @@ NC='\033[0m' # No Color
 
 initialize_recyclebin() {
     # Check if recycle bin already exists
-    if [[ -d $RECYCLE_BIN_DIR ]];then
+    if [[ -d "$RECYCLE_BIN_DIR" ]]; then
         return 0
     fi
 
-    # Create recycle bin directory and the files directory inside (or print error message)
+    # Create recycle bin directory and subdirectory
     mkdir -p "$FILES_DIR" || {
-    echo -e "${RED}Failed to create recycle bin directories${NC}"
+        echo -e "${RED}Wasn't possible to create recycle bin directory at '$FILES_DIR'${NC}"
         return 1
     }
 
-    # Create metadata.db with CSV header
-    cat > "$METADATA_FILE" <<EOF
-ID,ORIGINAL_NAME,ORIGINAL_PATH,DELETION_DATE,FILE_SIZE,FILE_TYPE,PERMISSIONS,OWNER
-EOF
+    # Create metadata file with CSV header
+    {
+        echo "ID,ORIGINAL_NAME,ORIGINAL_PATH,DELETION_DATE,FILE_SIZE,FILE_TYPE,PERMISSIONS,OWNER"
+    } > "$METADATA_FILE" || {
+        echo -e "${RED}Wasn't possible to create or write to metadata file: $METADATA_FILE${NC}"
+        return 1
+    }
 
-    # Create default config file with with settings
-    cat > "$CONFIG_FILE" <<EOF
-MAX_SIZE_MB=1024
-RETENTION_DAYS=30
-EOF
+    # Create default config file with settings
+    {
+        echo "MAX_SIZE_MB=1024"
+        echo "RETENTION_DAYS=30"
+    } > "$CONFIG_FILE" || {
+        echo -e "${RED}Wasn't possible to create or write to config file: $CONFIG_FILE${NC}"
+        return 1
+    }
 
     # Create empty recyclebin.log
-    touch "$RECYCLE_BIN_DIR/recyclebin.log"
-    
+    touch "$RECYCLE_BIN_DIR/recyclebin.log" || {
+        echo -e "${RED}Wasn't possible to create log file at '$RECYCLE_BIN_DIR/recyclebin.log'${NC}"
+        return 1
+    }
+
     return 0
 }
+
+
 
 #################################################
 # Function: generate_unique_id
 # Description: Generates unique ID for deleted files
 # Parameters: None
-# Returns: Prints unique ID to stdout
+# Returns: 0 on sucess, 1 on failure
 #################################################
 
 generate_unique_id() {
     local ts random_str
-    ts=$(date +%s)  
+    ts=$(date +%s) || {
+        echo -e "${RED}Wasn't possible to get timestamp${NC}"
+        return 1
+    }
 
-    random_str=$(tr -dc 'a-z0-9' </dev/urandom | head -c 6)
-    if [[ -z $ts || -z $random_str ]]; then
-    echo -e "${RED}Failed to generate unique ID${NC}"
+    random_str=$(tr -dc 'a-z0-9' </dev/urandom | head -c 6) || {
+        echo -e "${RED}Wasn't possible to generate random string${NC}"
+        return 1
+    }
+
+    if [[ -z "$ts" || -z "$random_str" ]]; then
+    echo -e "${RED}Wasn't possible to generate unique ID${NC}"
         return 1
     fi
 
@@ -117,17 +136,28 @@ delete_file() {
         fi
 
         # Generate ID with generate_unique_id function
-        local ID=$(generate_unique_id)
-        if [[ -z "$ID" ]]; then
-        echo -e "${RED}Failed to generate unique ID${NC}"
+        local id=$(generate_unique_id)
+        if [[ -z "$id" ]]; then
+        echo -e "${RED}Wasn't possible to generate unique ID${NC}"
             continue
         fi
         
-        # Extract file metadata
-        local name=$(basename "$target")
-        local path=$(dirname "$(realpath "$target")")
-        local deleted=$(date '+%Y-%m-%d %H:%M:%S')
-        local size=$(stat -c %s "$target" 2>/dev/null ||echo 0)
+        # Extract information for metadata file
+        local name=$(basename "$target") || {
+            echo -e "${RED}Wasn't possible to get file name${NC}"
+            return 1
+        }
+
+        local path=$(dirname "$(realpath "$target")") || {
+            echo -e "${RED}Wasn't possible to get path${NC}"
+            return 1
+        }
+
+        local deleted=$(date '+%Y-%m-%d %H:%M:%S') 
+        local size=$(stat -c %s "$target") || {
+            echo -e "${RED}Wasn't possible to get size${NC}"
+            return 1
+        }
 
         local type
 
@@ -139,13 +169,23 @@ delete_file() {
             type="file"
         fi
 
-        local permissions=$(stat -c %a "$target")
-        local owner=$(stat -c %U:%G "$target")
+        local permissions=$(stat -c %a "$target") || {
+            echo -e "${RED}Wasn't possible to get permissions${NC}"
+            return 1
+        }
+
+        local owner=$(stat -c %U:%G "$target") || {
+            echo -e "${RED}Wasn't possible to get owners${NC}"
+            return 1
+        }
 
         local size_mb=$((size / 1024 / 1024))
 
     
-        free_mb=$(df -Pm "$FILES_DIR" | awk 'NR==2 {print $4}')
+        local free_mb=$(df -Pm "$FILES_DIR" | awk 'NR==2 {print $4}') || {
+            echo -e "${RED}Wasn't possible to get free disk space${NC}"
+            return 1
+        }
 
 
         if (( free_mb < size_mb )); then
@@ -153,22 +193,28 @@ delete_file() {
             continue
         fi
         
-        local dest="$FILES_DIR/$ID"
+        local dest="$FILES_DIR/$id"
 
         #Move to recycle bin
         if ! mv "$target" "$dest" 2>/dev/null; then
-            echo -e "${RED}move failed for $target${NC}"
+            echo -e "${RED}Wasn't possible to move '$target'${NC}"
             continue
         fi
 
         # record metadata
-        echo "$ID,$name,$path,$deleted,$size,$type,$permissions,$owner" >> "$METADATA_FILE"
+        echo "$id,$name,$path,$deleted,$size,$type,$permissions,$owner" >> "$METADATA_FILE" || {
+            echo -e "${RED}Wasn't possible to update metadata${NC}"
+            return 1
+        }
 
         # write log
-        echo "[$(date '+%F %T')] moved to recycle bin: $target -> $dest" >> "$RECYCLE_BIN_DIR/recyclebin.log"
+        echo "[$(date '+%F %T')] moved to recycle bin: '$target' -> '$dest'" >> "$RECYCLE_BIN_DIR/recyclebin.log" || {
+            echo -e "${RED}Wasn't possible to update log${NC}"
+            return 1
+        }
 
         echo -e "${GREEN}Moved to recycle bin: $name${NC}"
-        echo -e "ID: $ID\n"
+        echo -e "ID: $id\n"
 
     # Call check_quota to verify if recycle bin exceeds MAX_SIZE_MB
     check_quota
@@ -180,10 +226,16 @@ delete_file() {
 # Function: list_recycled
 # Description: Lists all items in recycle bin
 # Parameters: None
-# Returns: 0 on success
+# Returns: 0 on success, 1 on failure
 #################################################
 
 list_recycled() {
+    
+    if [[ -n "$1" && "$1" != "--detailed" ]]; then
+        echo -e "${RED}Invalid option: $1${NC}"
+        return 1
+    fi
+
     # verify if recycle bin is empty
     if [[ $(wc -l < "$METADATA_FILE") -le 1 ]]; then
     echo -e "${RED}Recycle bin is empty${NC}"
@@ -202,7 +254,10 @@ list_recycled() {
         # skip header line and read metadata
         while IFS=',' read -r -a fields; do
             local size_bytes=${fields[4]}
-            local size_hr=$(numfmt --to=si --suffix=B "$size_bytes")
+            local size_hr=$(numfmt --to=si --suffix=B "$size_bytes") || {
+                echo -e "${RED}Wasn't possible to get human readable size${NC}"
+                return 1
+            }
 
             echo "Id: ${fields[0]}"
             echo "Name: ${fields[1]}"
@@ -214,7 +269,10 @@ list_recycled() {
             echo "Owner: ${fields[7]}"
             ((count++))
             totalsize=$((totalsize + size_bytes))
-        done < <(tail -n +2 "$METADATA_FILE")
+        done < <(tail -n +2 "$METADATA_FILE") || {
+            echo -e "${RED}Wasn't possible to read metadata${NC}"
+            return 1
+        }
 
     # compact table view
     else
@@ -223,17 +281,32 @@ list_recycled() {
 
         while IFS=',' read -r -a fields; do
             local size_bytes=${fields[4]}
-            local size_hr=$(numfmt --to=si --suffix=B "$size_bytes")
+            local size_hr=$(numfmt --to=si --suffix=B "$size_bytes") || {
+                echo -e "${RED}Wasn't possible to get human readable size${NC}"
+                return 1
+            }
 
             printf "%-20s %-20s %-20s %-10s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}" "$size_hr"
             ((count++))
             totalsize=$((totalsize + size_bytes))
-        done  < <(tail -n +2 "$METADATA_FILE")
+        done  < <(tail -n +2 "$METADATA_FILE") || {
+            echo -e "${RED}Wasn't possible to read metadata${NC}"
+            return 1
+        }
     fi
 
     echo "-------------------------------------------------------------------------"
-    local MAX_SIZE_MB=$(grep -E '^MAX_SIZE_MB=' "$CONFIG_FILE" | cut -d'=' -f2)
-    local totalsize_hr=$(numfmt --to=si --suffix=B "$totalsize")
+
+    local MAX_SIZE_MB=$(grep -E '^MAX_SIZE_MB=' "$CONFIG_FILE" | cut -d'=' -f2) || {
+        echo -e "${RED}Wasn't possible to read max size from config file${NC}"
+        return 1
+    }
+
+    local totalsize_hr=$(numfmt --to=si --suffix=B "$totalsize") || {
+        echo -e "${RED}Wasn't possible to get human readable size${NC}"
+        return 1
+    }
+
     echo "Total items: $count"
     echo "Total size : $totalsize_hr / ${MAX_SIZE_MB}MB"
 
@@ -251,11 +324,14 @@ restore_file() {
     local target="$1"
 
     if [[ -z "$target" ]]; then
-    echo -e "${RED}No ID/filename specified for restoration${NC}"
+        echo -e "${RED}No ID/filename specified for restoration${NC}"
         return 1
     fi
 
-    local line=$(grep -F "$target" "$METADATA_FILE")
+    local line=$(grep -F "$target" "$METADATA_FILE") || {
+        echo -e "${RED}Wasn't possible to read ID/filename in metadata file${NC}"
+        return 1
+    }
 
     if [[ -z $line ]]; then
         echo -e "${RED}No file with ID/filename '$target' found in recycle bin${NC}"
@@ -268,8 +344,8 @@ restore_file() {
     local original_permissions="${fields[6]}"
     local original_path="${fields[2]}"
     local original_name="${fields[1]}"
-    local ID="${fields[0]}"
-    local recycle_path="$FILES_DIR/$ID"
+    local id="${fields[0]}"
+    local recycle_path="$FILES_DIR/$id"
     local restore_path="$original_path/$original_name"
     
     # Check if recycle file exists
@@ -290,9 +366,12 @@ restore_file() {
     fi
 
     # Handle disk space issues
-    local file_size_bytes=${fields[4]}
+    local file_size_bytes="${fields[4]}"
     local avail_bytes
-    avail_bytes=$(df --output=avail -B1 "$original_path" | tail -1)
+    avail_bytes=$(df --output=avail -B1 "$original_path" | tail -1) || {
+        echo -e "${RED}Wasn't possible to get available bytes${NC}"
+        return 1
+    }
 
     if (( file_size_bytes > avail_bytes )); then
         echo -e "${RED}Not enough disk space to restore '$original_name'. Required: $file_size_bytes B, Available: $avail_bytes B${NC}"
@@ -317,16 +396,19 @@ restore_file() {
         if [[ "$action" == "overwrite" ]];then
             # Restore the file
             mv "$recycle_path" "$restore_path" || {
-            echo -e "${RED}Failed to restore file on '$restore_path'${NC}"
+            echo -e "${RED}Wasn't possible to restore file on '$restore_path'${NC}"
                 return 1
             }
             #Restore permissions
             chmod "$original_permissions" "$restore_path" || {
-            echo -e "${RED}Failed to set permissions on '$restore_path'${NC}"
+            echo -e "${RED}Wasn't possible to set permissions on '$restore_path'${NC}"
                 return 1
             }
             # Write log
-            echo "[$(date '+%F %T')] restored: $original_name -> $restore_path" >> "$RECYCLE_BIN_DIR/recyclebin.log"
+            echo "[$(date '+%F %T')] restored: '$original_name' -> '$restore_path'" >> "$RECYCLE_BIN_DIR/recyclebin.log" || {
+                echo -e "${RED}Wasn't possible to update log${NC}"
+                return 1
+            }
         fi
 
         # Restore the file with a modified name
@@ -335,16 +417,19 @@ restore_file() {
             local modified_path="$original_path/$modified_name"
 
             mv "$recycle_path" "$modified_path" || {
-            echo -e "${RED}Failed to restore file on '$modified_path'${NC}"
+            echo -e "${RED}Wasn't possible to restore file on '$modified_path'${NC}"
                 return 1
             }
 
             chmod "$original_permissions" "$modified_path" || {
-            echo -e "${RED}Failed to set permissions on '$modified_path'${NC}"
+            echo -e "${RED}Wasn't possible to set permissions on '$modified_path'${NC}"
                 return 1
             }
 
-            echo "[$(date '+%F %T')] restored: $original_name -> $modified_path" >> "$RECYCLE_BIN_DIR/recyclebin.log"
+            echo "[$(date '+%F %T')] restored: $original_name -> $modified_path" >> "$RECYCLE_BIN_DIR/recyclebin.log" || {
+                echo -e "${RED}Wasn't possible to update log${NC}"
+                return 1
+            }
         fi
 
         #Cancel the operation
@@ -358,15 +443,22 @@ restore_file() {
     else
         # Restore the file
         mv "$recycle_path" "$restore_path" || {
-        echo -e "${RED}Failed to restore file on '$restore_path'${NC}"
+        echo -e "${RED}Wasn't possible to restore file on '$restore_path'${NC}"
             return 1
         }
 
-        echo "[$(date '+%F %T')] restored: $original_name -> $restore_path" >> "$RECYCLE_BIN_DIR/recyclebin.log"
+        echo "[$(date '+%F %T')] restored: $original_name -> $restore_path" >> "$RECYCLE_BIN_DIR/recyclebin.log" || {
+            echo -e "${RED}Wasn't possible to update log${NC}"
+            return 1
+        }
     fi
 
     # Remove metadata
-    sed -i "/^$ID,/d" "$METADATA_FILE"
+    sed -i "/^$id,/d" "$METADATA_FILE" || {
+        echo -e "${RED}Wasn't possible to remove line from metadata file${NC}"
+        return 1
+    }
+
     echo -e "${GREEN}Successfully restored: $original_name${NC}"
     return 0
 }
@@ -375,7 +467,7 @@ restore_file() {
 # Function: empty_recyclebin
 # Description: Permanently deletes all items
 # Parameters: None
-# Returns: 0 on success
+# Returns: 0 on success, 1 on failure
 #################################################
 
 empty_recyclebin() {
@@ -395,8 +487,8 @@ empty_recyclebin() {
         if [[ "$input" == "y" ]];then
             # Permanently delete all files
             rm -rf "$FILES_DIR"/* || {
-            echo -e "${RED}It wasn't possible to empty the recycle bin.${NC}"
-                return 0
+                echo -e "${RED}Wasn't possible to empty the recycle bin.${NC}"
+                return 1
             }
 
             # Call list function to print table of all files
@@ -405,7 +497,8 @@ empty_recyclebin() {
 
             # Update metadata.db
             sed -i '2,$d' "$METADATA_FILE" || {
-            echo -e "${RED}It wasn't possible to update metadata.db accordingly${NC}"
+                echo -e "${RED}Wasn't possible to update metadata.db accordingly${NC}"
+                return 1
             }
         fi
         
@@ -415,7 +508,10 @@ empty_recyclebin() {
         fi
 
         # Log deletion operations
-        echo "[$(date '+%F %T')] all items permanently deleted" >> "$RECYCLE_BIN_DIR/recyclebin.log"
+        echo "[$(date '+%F %T')] all items permanently deleted" >> "$RECYCLE_BIN_DIR/recyclebin.log" || {
+            echo -e "${RED}Wasn't possible to update log${NC}"
+            return 1
+        }
 
         shopt -u nocasematch
 
@@ -427,17 +523,21 @@ empty_recyclebin() {
         # Empty all without confirmation
         if [[ "$arg1" == "--force" ]];then
             rm -rf "$FILES_DIR"/* || {
-            echo -e "${RED}It wasn't possible to remove to empty the recycle bin.${NC}"
-                return 0
+                echo -e "${RED}Wasn't possible to empty the recycle bin.${NC}"
+                return 1
             }
 
             list_recycled
             echo -e "${GREEN}Recycle bin emptied ($total_items items permanently deleted)${NC}"
             sed -i '2,$d' "$METADATA_FILE" || {
-            echo -e "${RED}It wasn't possible to update metadata.db accordingly${NC}"
+                echo -e "${RED}Wasn't possible to update metadata.db accordingly${NC}"
+                return 1
             }
 
-            echo "[$(date '+%F %T')] all items permanently deleted" >> "$RECYCLE_BIN_DIR/recyclebin.log"
+            echo "[$(date '+%F %T')] all items permanently deleted" >> "$RECYCLE_BIN_DIR/recyclebin.log" || {
+                echo -e "${RED}Wasn't possible to update log${NC}"
+                return 1
+            }
 
 
         else
@@ -449,19 +549,19 @@ empty_recyclebin() {
             local size="${fields[4]}B"
             local deleted="${fields[3]}"
             local original_name="${fields[1]}"
-            local ID="${fields[0]}"
+            local id="${fields[0]}"
 
             # Permanently delete specific file without confirmation
             if [[ "$arg2" == "--force" ]];then
                 rm -rf "$FILES_DIR"/"$arg1"  || {
-                echo -e "${RED}It wasn't possible to remove the file${NC}"
-                    return 0
+                    echo -e "${RED}Wasn't possible to remove the file${NC}"
+                    return 1
                 }
 
                 # Print table of the specified file
                 printf "%-20s %-20s %-20s %-10s\n" "ID" "NAME" "DELETED" "SIZE"
                 printf "%-20s %-20s %-20s %-10s\n" "--------------------" "--------------------" "--------------------" "----------"
-                printf "%-20s %-20s %-20s %-10s\n" "$ID" "$original_name" "$deleted" "$size"
+                printf "%-20s %-20s %-20s %-10s\n" "$id" "$original_name" "$deleted" "$size"
                 echo "-------------------------------------------------------------------------"
 
                 
@@ -475,13 +575,13 @@ empty_recyclebin() {
 
                 if [[ "$input" == "y" ]];then
                     rm -rf "$FILES_DIR"/"$arg1"  || {
-                echo -e "${RED}It wasn't possible to remove the file${NC}"
-                    return 0
+                        echo -e "${RED}Wasn't possible to remove the file${NC}"
+                        return 1
                 }
 
                     printf "%-20s %-20s %-20s %-10s\n" "ID" "NAME" "DELETED" "SIZE"
                     printf "%-20s %-20s %-20s %-10s\n" "--------------------" "--------------------" "--------------------" "----------"
-                    printf "%-20s %-20s %-20s %-10s\n" "$ID" "$original_name" "$deleted" "$size"
+                    printf "%-20s %-20s %-20s %-10s\n" "$id" "$original_name" "$deleted" "$size"
                 echo "-------------------------------------------------------------------------"
                 fi
                 
@@ -494,12 +594,15 @@ empty_recyclebin() {
             echo -e "${GREEN}$original_name permanently deleted.${NC}"
 
             sed -i "/${arg1}/d" "$METADATA_FILE" || {
-                echo -e "${RED}It wasn't possible to update metadata.db accordingly${NC}"
+                echo -e "${RED}Wasn't possible to update metadata.db accordingly${NC}"
+                return 1
             }
 
-            echo "[$(date '+%F %T')] permanently deleted: $original_name" >> "$RECYCLE_BIN_DIR/recyclebin.log"
-        fi
-                
+            echo "[$(date '+%F %T')] permanently deleted: '$original_name'" >> "$RECYCLE_BIN_DIR/recyclebin.log" || {
+                echo -e "${RED}Wasn't possible to update log${NC}"
+                return 1
+            }
+        fi        
 
     fi
 
@@ -510,7 +613,7 @@ empty_recyclebin() {
 # Function: search_recycled
 # Description: Searches for files in recycle bin
 # Parameters: $1 - search pattern
-# Returns: 0 on success
+# Returns: 0 on success, 1 on failure
 #################################################
 
 search_recycled() { 
@@ -523,7 +626,7 @@ search_recycled() {
     fi
 
     local search="$1"
-    if [[ -z $search ]]; then
+    if [[ -z "$search" ]]; then
     echo -e "${RED}No search pattern provided${NC}"
         return 0
     fi
@@ -544,11 +647,14 @@ search_recycled() {
     local -a fields
     while IFS=',' read -r -a fields; do
         # Search both filename and path
-        if [[ "${fields[1]}" == "$pattern" || "${fields[2]}" == "$pattern" ]]; then
+        if [[ "${fields[1]}" == $pattern || "${fields[2]}" == $pattern ]]; then
             ((found++))
             results+=("$(printf "%-20s %-20s %-20s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}")")
         fi
-    done < <(tail -n +2 "$METADATA_FILE")
+    done < <(tail -n +2 "$METADATA_FILE") || {
+        echo -e "${RED}Wasn't possible to read metadata${NC}"
+        return 1
+    }
 
     shopt -u nocasematch
 
@@ -563,7 +669,7 @@ search_recycled() {
     printf "%-20s %-20s %-20s\n" "ID" "NAME" "DELETED"
     printf "%-20s %-20s %-20s\n" "--------------------" "--------------------" "--------------------"
     for line in "${results[@]}"; do
-    echo "$line"
+        echo "$line"
     done
 
     return 0
@@ -659,7 +765,10 @@ show_statistics() {
 
 auto_cleanup() {
     # Read retention period from config file
-    local line=$(grep "RETENTION_DAYS" "$CONFIG_FILE")
+    local line=$(grep "RETENTION_DAYS" "$CONFIG_FILE") || {
+        echo -e "${RED}Wasn't possible to read retention days from config file${NC}"
+        return 1
+    }
     
     local fields
     IFS='=' read -r -a fields <<< "$line"
@@ -667,18 +776,26 @@ auto_cleanup() {
     local count=0
     local print_header="true"
     while IFS=',' read -r -a fields; do
-        local ID="${fields[0]}"
+        local id="${fields[0]}"
         local original_name="${fields[1]}"
         local deleted="${fields[3]}"
         local size="${fields[4]}B"
-        local deleted_sec=$(date -d "$deleted" +%s)
-        local now_sec=$(date +%s)
+        local deleted_sec=$(date -d "$deleted" +%s) || {
+            echo -e "${RED}Wasn't possible to transform date in seconds${NC}"
+            return 1
+        }
+
+        local now_sec=$(date +%s) 
+
         local diff_sec=$(( now_sec - deleted_sec ))
         local diff_days=$(( diff_sec / 86400 ))
 
         # Delete if item is older than RETENTION_DAYS
         if (( diff_days > max_days ));then
-            rm -- "$FILES_DIR/$ID" 2>/dev/null
+            rm -- "$FILES_DIR/$id"  || {
+                echo -e "${RED}Wasn't possible to delete file${NC}"
+                return 1
+            }
             if [[ "$print_header" == "true" ]];then
                 echo -e "${GREEN}=== Cleanup summary ===${NC}"
                 printf "%-20s %-20s %-20s %-10s\n" "ID" "NAME" "DELETED" "SIZE"
@@ -687,40 +804,54 @@ auto_cleanup() {
             fi
 
             # Provide cleanup summary
-            printf "%-20s %-20s %-20s %-10s\n" "$ID" "$original_name" "$deleted" "$size"
+            printf "%-20s %-20s %-20s %-10s\n" "$id" "$original_name" "$deleted" "$size"
 
             ((count++))
-            sed -i "/${ID}/d" "$METADATA_FILE" || {
+            sed -i "/${id}/d" "$METADATA_FILE" || {
                 echo -e "${RED}It wasn't possible to update metadata.db accordingly${NC}"
+                return 1
             }
 
-            echo "[$(date '+%F %T')] permanently deleted: $original_name" >> "$RECYCLE_BIN_DIR/recyclebin.log"
+            echo "[$(date '+%F %T')] permanently deleted: $original_name" >> "$RECYCLE_BIN_DIR/recyclebin.log" || {
+                echo -e "${RED}Wasn't possible to update log${NC}"
+                return 1
+            }
         fi
 
-    done < <(tail -n +2 "$METADATA_FILE")
+    done < <(tail -n +2 "$METADATA_FILE") || {
+        echo -e "${RED}Wasn't possible to read metadata file${NC}"
+        return 1
+    }
 
     if (( count == 0 ));then
         echo -e "${YELLOW}No items were older than retention days${NC}"
-        return 1
+        return 0
     fi
 
     return 0
 }
 
+
 #################################################
 # Function: check_quota
 # Description: Check if recycle bin exceeds MAX_SIZE_MB
 # Parameters: None
-# Returns: 0 on success
+# Returns: 0 on success, 1 on failure
 #################################################
 
 check_quota() {
-    local line=$(grep "MAX_SIZE_MB" "$CONFIG_FILE")
+    local line=$(grep "MAX_SIZE_MB" "$CONFIG_FILE") || {
+        echo -e "${RED}Wasn't possible to read max size from config file${NC}"
+        return 1
+    }
 
     local fields
     IFS='=' read -r -a fields <<< "$line"
     local max_size="${fields[1]}"
-    local actual_size=$(du -sm "$FILES_DIR" | cut -f1)
+    local actual_size=$(du -sm "$FILES_DIR" | cut -f1) || {
+        echo -e "${RED}Wasn't possible to get recycle bin's actual size${NC}"
+        return 1
+    }
 
     # Check if recycle bin exceeds max_size
     if (( actual_size > max_size ));then
