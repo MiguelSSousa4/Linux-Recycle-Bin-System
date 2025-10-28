@@ -111,9 +111,9 @@ delete_file() {
 
     local target
     for target in "$@"; do
-        # Error for an invalid target
-        if [[ ! -e "$target" ]]; then
-        echo -e "${RED}File or directory '$target' does not exist${NC}"
+        # Error for invalid target
+        if [[ ! -e "$target" && ! -L "$target" ]]; then
+            echo -e "${RED}File or directory '$target' does not exist${NC}"
             continue
         fi
 
@@ -159,15 +159,35 @@ delete_file() {
             return 1
         }
 
+
+        # Symlink detection
         local type
-
-        if [[ -d "$target" ]]; then
+        if [[ -L "$target" ]]; then
+            type="symlink"
+        elif [[ -d "$target" ]]; then
             type="directory"
+        elif [[ -f "$target" ]]; then
+            type="file"
+        else
+            type="unknown"
         fi
 
-        if [[ -f "$target" ]];then
-            type="file"
+        # Only check read/write permissions for real files/directories
+        if [[ "$type" != "symlink" ]]; then
+            if [[ ! -r "$target" ]]; then
+                echo -e "${RED}Cannot move '$target': no read permissions${NC}"
+                continue
+            fi
+            if [[ ! -w "$target" ]]; then
+                echo -e "${RED}Cannot move '$target': no write permissions${NC}"
+                continue
+            fi
         fi
+
+        local size=$(stat -c %s "$target") || {
+            echo -e "${RED}Wasn't possible to get size${NC}"
+            return 1
+        }
 
         local permissions=$(stat -c %a "$target") || {
             echo -e "${RED}Wasn't possible to get permissions${NC}"
