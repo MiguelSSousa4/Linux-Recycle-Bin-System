@@ -10,14 +10,43 @@ Miguel Sousa
 This system will replicate the functionality of the Windows Recycle Bin, allowing users to safely delete files with the ability to restore them before permanent deletion.
 
 ## Installation
-[How to install/setup]
+In order to set up, download (in Linux OS) the script. 
 
+1st step - Download this script
+
+2nd step - Make it executable
+```bash
+chmod +x recycle_bin.sh
+```
 ## Usage
-[How to use with examples]
+In order to use this recycle bin just run this in the command line:
+```bash
+recycle_bin.sh <command> [arguments]
+```
 
 ## Features
+### Main features
 - Initialize Recycle Bin
-- [Mark optional features]
+
+- Delete files through the command line
+
+- Empty the recycle bin
+
+- List the items in the bin
+
+- Restore items from the bin
+
+- Search items in the bin
+
+- Display help (the commands you can use)
+
+### Optional featues
+
+- 
+
+- 
+
+- 
 
 ## Configuration
 [How to configure settings]
