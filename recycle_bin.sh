@@ -111,9 +111,9 @@ delete_file() {
 
     local target
     for target in "$@"; do
-        # Error for an invalid target
-        if [[ ! -e "$target" ]]; then
-        echo -e "${RED}File or directory '$target' does not exist${NC}"
+        # Error for invalid target
+        if [[ ! -e "$target" && ! -L "$target" ]]; then
+            echo -e "${RED}File or directory '$target' does not exist${NC}"
             continue
         fi
 
@@ -159,15 +159,35 @@ delete_file() {
             return 1
         }
 
+
+        # Symlink detection
         local type
-
-        if [[ -d "$target" ]]; then
+        if [[ -L "$target" ]]; then
+            type="symlink"
+        elif [[ -d "$target" ]]; then
             type="directory"
+        elif [[ -f "$target" ]]; then
+            type="file"
+        else
+            type="unknown"
         fi
 
-        if [[ -f "$target" ]];then
-            type="file"
+        # Only check read/write permissions for real files/directories
+        if [[ "$type" != "symlink" ]]; then
+            if [[ ! -r "$target" ]]; then
+                echo -e "${RED}Cannot move '$target': no read permissions${NC}"
+                continue
+            fi
+            if [[ ! -w "$target" ]]; then
+                echo -e "${RED}Cannot move '$target': no write permissions${NC}"
+                continue
+            fi
         fi
+
+        local size=$(stat -c %s "$target") || {
+            echo -e "${RED}Wasn't possible to get size${NC}"
+            return 1
+        }
 
         local permissions=$(stat -c %a "$target") || {
             echo -e "${RED}Wasn't possible to get permissions${NC}"
@@ -238,7 +258,7 @@ list_recycled() {
 
     # verify if recycle bin is empty
     if [[ $(wc -l < "$METADATA_FILE") -le 1 ]]; then
-    echo -e "${RED}Recycle bin is empty${NC}"
+        echo -e "${RED}Recycle bin is empty${NC}"
         return 0
     fi
 
@@ -266,7 +286,7 @@ list_recycled() {
             echo "Size: $size_hr"
             echo "Type: ${fields[5]}"
             echo "Permissions: ${fields[6]}"
-            echo "Owner: ${fields[7]}"
+            echo -e "Owner: ${fields[7]}\n"
             ((count++))
             totalsize=$((totalsize + size_bytes))
         done < <(tail -n +2 "$METADATA_FILE") || {
@@ -695,6 +715,7 @@ display_help() {
     echo "  search [-i] <pattern>    Search for files in recycle bin"
     echo "  cleanup                  automatically delete items older than RETENTION_DAYS"
     echo "  quota                    check if recycle bin exceeds MAX_SIZE_MB"
+    echo "  stats                    shows statistics of the recycle bin"
     echo "  help                     Display this help message"
     return 0
 }
@@ -713,12 +734,14 @@ show_statistics() {
         return 0
     fi
 
-    echo -e "${NC}=== Recycle Bin Statistics ===${NC}"
+    echo -e "${GREEN}=== Recycle Bin Statistics ===${NC}"
 
     # Total items
     local total_items
-    total_items=$(wc -l < "$METADATA_FILE")
-    echo -e "Total items: ${NC}${total_items}${NC}"
+    local lines=$(wc -l < "$METADATA_FILE")
+    total_items=$(( lines > 0 ? lines - 1 : 0 ))
+    echo "Total items: $total_items"
+
 
     # Total storage used (bytes)
     local total_size_bytes total_size_mb
@@ -738,22 +761,24 @@ show_statistics() {
     # Breakdown by type
     local files_count dirs_count
     files_count=$(grep -c ',file,' "$METADATA_FILE" 2>/dev/null || echo 0)
-    dirs_count=$(grep -c ',directory,' "$METADATA_FILE" 2>/dev/null || echo 0)
-    echo -e "Files: ${GREEN}${files_count}${NC} | Directories: ${GREEN}${dirs_count}${NC}"
-
+    
+    
     # Oldest and newest items (by deletion date)
     local oldest newest
     oldest=$(awk -F',' 'NR==1 {oldest=$4; name=$2} {if ($4 < oldest) {oldest=$4; name=$2}} END {print name " (" oldest ")"}' "$METADATA_FILE")
-    newest=$(awk -F',' 'NR==1 {newest=$4; name=$2} {if ($4 > newest) {newest=$4; name=$2}} END {print name " (" newest ")"}' "$METADATA_FILE")
+    newest=$(awk -F',' 'NR>1 {if ($4 > newest || NR==2) {newest=$4; name=$2}} END {print name " (" newest ")"}' "$METADATA_FILE"
+)
     echo -e "Oldest item: ${NC}${oldest}${NC}"
     echo -e "Newest item: ${NC}${newest}${NC}"
 
     # Average file size
     local avg_size
-    avg_size=$(awk -F',' '{sum+=$5} END {if (NR>0) printf "%.2f", sum/NR/1024}' "$METADATA_FILE")
+    avg_size=$(awk -F',' 'NR>1 {sum+=$5; count++} END {if (count>0) printf "%.2f", sum/count/1024}' "$METADATA_FILE")
+
+
     echo -e "Average file size: ${GREEN}${avg_size} KB${NC}"
 
-    echo -e "${NC}===============================${NC}"
+    echo -e "$===============================$"
 }
 
 #################################################
@@ -853,8 +878,15 @@ check_quota() {
         return 1
     }
 
+    # Total storage used (bytes)
+    local total_size_bytes=$(awk -F',' '{sum += $5} END {print sum}' "$METADATA_FILE") || {
+        echo -e "${RED}Wasn't possible to get total size in bytes${NC}"
+        return 1
+    }
+    local total_size_mb=$(( total_size_bytes / 1024 / 1024 ))
+
     # Check if recycle bin exceeds max_size
-    if (( actual_size > max_size ));then
+    if (( total_size_mb > max_size ));then
         # Display warning
         echo -e "${RED}WARNING: quota exceeded${NC}"
         echo -e "${YELLOW}Triggering auto_cleanup...${NC}"
@@ -862,7 +894,7 @@ check_quota() {
         auto_cleanup
 
     else
-        echo "Recycle bin usage: ${actual_size}MB / ${max_size}MB"
+        echo "Recycle bin usage: ${total_size_mb}MB / ${max_size}MB"
     fi
 
     return 0
@@ -910,6 +942,10 @@ main() {
         quota)
             shift
             check_quota
+            ;;
+        stats)
+            shift
+            show_statistics
             ;;
         *)
             echo -e "${RED}Invalid option. Use 'help' for usage information.${NC}"
