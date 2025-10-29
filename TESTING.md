@@ -560,6 +560,14 @@
 
 **Screenshots:** ![alt text](screenshots/delete_bin.png)
 
+## Test Summary
+| Category | Total Tests | Passed | Failed | Pass Rate |
+|----------|-------------|--------|--------|-----------|
+| Basic Functionality | 12 | 12 | 0 | 100% |
+| Edge Cases | 5 | 5 | 0 | 100% |
+| Error Handling | 4 | 4 | 0 | 100% |
+| **TOTAL** | **21** | **21** | **0** | **100%** |
+
 
 
 
