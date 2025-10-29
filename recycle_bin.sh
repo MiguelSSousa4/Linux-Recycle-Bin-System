@@ -111,11 +111,25 @@ delete_file() {
 
     local target
     for target in "$@"; do
+
         # Error for invalid target
         if [[ ! -e "$target" && ! -L "$target" ]]; then
             echo -e "${RED}File or directory '$target' does not exist${NC}"
             continue
         fi
+
+        if [[ "$target" == *".."* ]]; then
+            echo -e "${RED}Invalid path: cannot contain '..'${NC}"
+            continue
+        fi
+        
+        # Avoid absolute paths targeting system files
+        if [[ "$target" == /* && "$target" != "$HOME/"* ]]; then
+            echo -e "${RED}Refusing to operate on system paths${NC}"
+            continue
+        fi
+
+
 
         # Check if there is no read permissions
         if [[ ! -r "$target" ]];then
@@ -724,7 +738,7 @@ display_help() {
 # Function: show_statistics()
 # Description: Displays statistics about the recycle bin
 # Parameters: None
-# Returns: 0
+# Returns: 0 on success, 1 on failure
 #################################################
 
 show_statistics() {
@@ -738,23 +752,34 @@ show_statistics() {
 
     # Total items
     local total_items
-    local lines=$(wc -l < "$METADATA_FILE")
+    local lines=$(wc -l < "$METADATA_FILE") || {
+        echo -e "${RED}Wasn't possible to read the metadata file${NC}"
+        return 1
+    }
+
     total_items=$(( lines > 0 ? lines - 1 : 0 ))
     echo "Total items: $total_items"
 
-
     # Total storage used (bytes)
     local total_size_bytes total_size_mb
-    total_size_bytes=$(awk -F',' '{sum += $5} END {print sum}' "$METADATA_FILE")
+    total_size_bytes=$(awk -F',' '{sum += $5} END {print sum}' "$METADATA_FILE") || {
+        echo -e "${RED}Wasn't possible to get total storage used in bytes${NC}"
+        return 1
+    }
+
     total_size_mb=$(( total_size_bytes / 1024 / 1024 ))
 
     # Quota information
-    local MAX_SIZE_MB used_percent
-    MAX_SIZE_MB=$(grep -E '^MAX_SIZE_MB=' "$CONFIG_FILE" | cut -d'=' -f2)
-    MAX_SIZE_MB=${MAX_SIZE_MB:-0}
+    local max_size_mb used_percent
+    max_size_mb=$(grep -E '^MAX_SIZE_MB=' "$CONFIG_FILE" | cut -d'=' -f2) || {
+        echo -e "${RED}Wasn't possible to get max size from config file${NC}"
+        return 1
+    }
+
+    max_size_mb=${max_size_mb:-0}
     used_percent=0
-    if (( MAX_SIZE_MB > 0 )); then
-        used_percent=$(( total_size_mb * 100 / MAX_SIZE_MB ))
+    if (( max_size_mb > 0 )); then
+        used_percent=$(( total_size_mb * 100 / max_size_mb ))
     fi
     echo -e "Total storage used: ${GREEN}${total_size_mb} MB${NC} (${used_percent}% of quota)"
 
@@ -765,20 +790,30 @@ show_statistics() {
     
     # Oldest and newest items (by deletion date)
     local oldest newest
-    oldest=$(awk -F',' 'NR==1 {oldest=$4; name=$2} {if ($4 < oldest) {oldest=$4; name=$2}} END {print name " (" oldest ")"}' "$METADATA_FILE")
-    newest=$(awk -F',' 'NR>1 {if ($4 > newest || NR==2) {newest=$4; name=$2}} END {print name " (" newest ")"}' "$METADATA_FILE"
-)
-    echo -e "Oldest item: ${NC}${oldest}${NC}"
-    echo -e "Newest item: ${NC}${newest}${NC}"
+    oldest=$(awk -F',' 'NR==1 {oldest=$4; name=$2} {if ($4 < oldest) {oldest=$4; name=$2}} END {print name " (" oldest ")"}' "$METADATA_FILE") || {
+        echo -e "${RED}Wasn't possible to get oldest file from metadata file${NC}"
+        return 1 
+    }
+
+    newest=$(awk -F',' 'NR>1 {if ($4 > newest || NR==2) {newest=$4; name=$2}} END {print name " (" newest ")"}' "$METADATA_FILE") || {
+        echo -e "${RED}Wasn't possible to get newest file from metadata file${NC}"
+        return 1 
+    }
+
+    echo "Oldest item: ${oldest}"
+    echo "Newest item: ${newest}"
 
     # Average file size
     local avg_size
-    avg_size=$(awk -F',' 'NR>1 {sum+=$5; count++} END {if (count>0) printf "%.2f", sum/count/1024}' "$METADATA_FILE")
+    avg_size=$(awk -F',' 'NR>1 {sum+=$5; count++} END {if (count>0) printf "%.2f", sum/count/1024}' "$METADATA_FILE") || {
+        echo -e "${RED}Wasn't possible to get the average file size${NC}"
+        return 1
+    }
 
 
     echo -e "Average file size: ${GREEN}${avg_size} KB${NC}"
 
-    echo -e "$===============================$"
+    echo "==============================="
 }
 
 #################################################
