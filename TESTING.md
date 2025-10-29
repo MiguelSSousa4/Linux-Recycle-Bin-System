@@ -1,5 +1,12 @@
 # Manual Testing Guide
 
+## Authors
+Alan Marques
+125046
+
+Miguel Sousa
+125624
+
 ### Test Case 1: Delete Single File
 
 **Objective:** Verify that a single file can be deleted successfully

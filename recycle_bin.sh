@@ -415,15 +415,20 @@ restore_file() {
     # Check if file already exists at original path
     if [[ -e "$restore_path" ]];then
         local action=""
-        shopt -s nocasematch
 
-        # Ask user for action
-        while [[ ! "$action" =~ ^(overwrite|restore|cancel)$ ]]; do
+        while true; do
             echo "File already exists at original path! Choose action (Overwrite/Restore/Cancel): "
             echo "Overwrite: Overwrite existing file"
             echo "Restore: Restore with modified name"
             echo "Cancel: Cancel operation"
             read -r action
+
+            action=$(printf '%s' "$action" | tr '[:upper:]' '[:lower:]')
+
+            case "$action" in
+                overwrite|restore|cancel) break;;
+                *) echo "Invalid option. Please type Overwrite, Restore, or Cancel.";;
+            esac
         done
 
         # Overwrite the existing file
@@ -471,8 +476,6 @@ restore_file() {
             echo -e "${YELLOW}Operation cancelled${NC}"
             return 1
         fi
-
-        shopt -u nocasematch
 
     else
         # Restore the file
@@ -522,20 +525,28 @@ search_recycled() {
     local results=()
     local found=0
 
-    # Enable/disable case-insensitive search
     if $ignore_case; then
-        shopt -s nocasematch  # ignore uppercase/lowercase
+        # Lowercase the search pattern
+        lc_pattern=$(printf '%s' "$search" | tr '[:upper:]' '[:lower:]')
     else
-        shopt -u nocasematch
+        lc_pattern="$search"
     fi
 
     #Support wildcard patterns
-    local pattern="*$search*"
+    local pattern="*$lc_pattern*"
     # Read each line
     local -a fields
     while IFS=',' read -r -a fields; do
+        local name="${fields[1]}"
+        local path_field="${fields[2]}"
+
+        if $ignore_case; then
+            name=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
+            path_field=$(printf '%s' "$path_field" | tr '[:upper:]' '[:lower:]')
+        fi
+
         # Search both filename and path
-        if [[ "${fields[1]}" == $pattern || "${fields[2]}" == $pattern ]]; then
+        if [[ "$name" == $pattern || "$path_field" == $pattern ]]; then
             ((found++))
             results+=("$(printf "%-20s %-20s %-20s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}")")
         fi
@@ -543,8 +554,6 @@ search_recycled() {
         echo -e "${RED}Wasn't possible to read metadata${NC}"
         return 1
     }
-
-    shopt -u nocasematch
 
     # If there are no matches
     if ((found == 0)); then
@@ -580,13 +589,12 @@ empty_recyclebin() {
         # Require user confirmation
         echo -e "${YELLOW}WARNING: This will permanently delete all $total_items items${NC}"
         echo "Are you sure? This cannot be undone (y/n): "
-        shopt -s nocasematch
-        read input
-
+        read -r input
+        input=$(printf '%s' "$input" | tr '[:upper:]' '[:lower:]')
         # If yes
         if [[ "$input" == "y" ]];then
             # Permanently delete all files
-            rm -rf "$FILES_DIR"/* || {
+            rm -rf "${FILES_DIR:?}"/* || {
                 echo -e "${RED}Wasn't possible to empty the recycle bin.${NC}"
                 return 1
             }
@@ -613,8 +621,6 @@ empty_recyclebin() {
             return 1
         }
 
-        shopt -u nocasematch
-
     else 
         local arg1="$1"
         local arg2="$2"
@@ -622,7 +628,7 @@ empty_recyclebin() {
 
         # Empty all without confirmation
         if [[ "$arg1" == "--force" ]];then
-            rm -rf "$FILES_DIR"/* || {
+            rm -rf "${FILES_DIR:?}"/* || {
                 echo -e "${RED}Wasn't possible to empty the recycle bin.${NC}"
                 return 1
             }
@@ -653,7 +659,7 @@ empty_recyclebin() {
 
             # Permanently delete specific file without confirmation
             if [[ "$arg2" == "--force" ]];then
-                rm -rf "$FILES_DIR"/"$arg1"  || {
+                rm -rf "${FILES_DIR:?}/$arg1" || {
                     echo -e "${RED}Wasn't possible to remove the file${NC}"
                     return 1
                 }
@@ -670,14 +676,14 @@ empty_recyclebin() {
             else 
                 echo -e "${YELLOW}WARNING: This will permanently delete $original_name${NC}"
                 echo "Are you sure? This cannot be undone (y/n): "
-                shopt -s nocasematch
-                read input
+                read -r input
+                input=$(printf '%s' "$input" | tr '[:upper:]' '[:lower:]')
 
                 if [[ "$input" == "y" ]];then
-                    rm -rf "$FILES_DIR"/"$arg1"  || {
+                    rm -rf "${FILES_DIR:?}/$arg1" || {
                         echo -e "${RED}Wasn't possible to remove the file${NC}"
                         return 1
-                }
+                    }
 
                     printf "%-20s %-20s %-20s %-10s\n" "ID" "NAME" "DELETED" "SIZE"
                     printf "%-20s %-20s %-20s %-10s\n" "--------------------" "--------------------" "--------------------" "----------"
@@ -786,15 +792,24 @@ show_statistics() {
 
     echo -e "${GREEN}=== Recycle Bin Statistics ===${NC}"
 
-    # Total items
-    local total_items
-    local lines=$(wc -l < "$METADATA_FILE") || {
-        echo -e "${RED}Wasn't possible to read the metadata file${NC}"
-        return 1
-    }
+    total_items=-1
+    file_count=0
+    dir_count=0
 
-    total_items=$(( lines > 0 ? lines - 1 : 0 ))
-    echo "Total items: $total_items"
+    while IFS=',' read -r id name path delete size type permissions owner; do
+
+        total_items=$((total_items + 1))
+
+        if [[ "$type" == "file" ]];then
+            file_count=$((file_count + 1))
+        elif [[ "$type" == "directory" ]];then
+            dir_count=$((dir_count + 1))
+        fi
+    done < "$METADATA_FILE"
+
+    echo "Total Items: $total_items"
+    echo "Files: $file_count"
+    echo "Directories: $dir_count"
 
     # Total storage used (bytes)
     local total_size_bytes total_size_mb
@@ -819,10 +834,7 @@ show_statistics() {
     fi
     echo -e "Total storage used: ${GREEN}${total_size_mb} MB${NC} (${used_percent}% of quota)"
 
-    # Breakdown by type
-    local files_count dirs_count
-    files_count=$(grep -c ',file,' "$METADATA_FILE" 2>/dev/null || echo 0)
-    
+
     
     # Oldest and newest items (by deletion date)
     local oldest newest
@@ -944,10 +956,6 @@ check_quota() {
     local fields
     IFS='=' read -r -a fields <<< "$line"
     local max_size="${fields[1]}"
-    local actual_size=$(du -sm "$FILES_DIR" | cut -f1) || {
-        echo -e "${RED}Wasn't possible to get recycle bin's actual size${NC}"
-        return 1
-    }
 
     # Total storage used (bytes)
     local total_size_bytes=$(awk -F',' '{sum += $5} END {print sum}' "$METADATA_FILE") || {
