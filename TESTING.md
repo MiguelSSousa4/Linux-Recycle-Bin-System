@@ -306,7 +306,7 @@
 **Steps:**
 1. Run: `./recycle_bin.sh help`
 2. Observe the output
-3. Verify that all commands (`delete`, `list`, `restore`, `empty`, `search`, `cleanup`, `quota`, `stats`, `help`) are listed
+3. Verify that all commands (`delete`, `list`, `restore`, `empty`, `search`, `stats`, `cleanup`, `quota`, `preview`, `help`) are listed
 4. Verify that usage instructions are clear and formatted correctly
 
 **Expected Result:**

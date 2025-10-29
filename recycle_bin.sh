@@ -498,6 +498,72 @@ restore_file() {
 }
 
 #################################################
+# Function: search_recycled
+# Description: Searches for files in recycle bin
+# Parameters: $1 - search pattern
+# Returns: 0 on success, 1 on failure
+#################################################
+
+search_recycled() { 
+    
+    # Check for case-insensitive flag
+    local ignore_case=false
+    if [[ $1 == "-i" ]]; then
+        ignore_case=true
+        shift
+    fi
+
+    local search="$1"
+    if [[ -z "$search" ]]; then
+    echo -e "${RED}No search pattern provided${NC}"
+        return 0
+    fi
+
+    local results=()
+    local found=0
+
+    # Enable/disable case-insensitive search
+    if $ignore_case; then
+        shopt -s nocasematch  # ignore uppercase/lowercase
+    else
+        shopt -u nocasematch
+    fi
+
+    #Support wildcard patterns
+    local pattern="*$search*"
+    # Read each line
+    local -a fields
+    while IFS=',' read -r -a fields; do
+        # Search both filename and path
+        if [[ "${fields[1]}" == $pattern || "${fields[2]}" == $pattern ]]; then
+            ((found++))
+            results+=("$(printf "%-20s %-20s %-20s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}")")
+        fi
+    done < <(tail -n +2 "$METADATA_FILE") || {
+        echo -e "${RED}Wasn't possible to read metadata${NC}"
+        return 1
+    }
+
+    shopt -u nocasematch
+
+    # If there are no matches
+    if ((found == 0)); then
+        echo -e "${RED}No matches found${NC}"
+        return 0
+    fi
+
+    # Display results in table
+    echo -e "${GREEN}=== Search Results for '$search': ===${NC}\n"
+    printf "%-20s %-20s %-20s\n" "ID" "NAME" "DELETED"
+    printf "%-20s %-20s %-20s\n" "--------------------" "--------------------" "--------------------"
+    for line in "${results[@]}"; do
+        echo "$line"
+    done
+
+    return 0
+}
+
+#################################################
 # Function: empty_recyclebin
 # Description: Permanently deletes all items
 # Parameters: None
@@ -644,73 +710,6 @@ empty_recyclebin() {
 }
 
 #################################################
-# Function: search_recycled
-# Description: Searches for files in recycle bin
-# Parameters: $1 - search pattern
-# Returns: 0 on success, 1 on failure
-#################################################
-
-search_recycled() { 
-    
-    # Check for case-insensitive flag
-    local ignore_case=false
-    if [[ $1 == "-i" ]]; then
-        ignore_case=true
-        shift
-    fi
-
-    local search="$1"
-    if [[ -z "$search" ]]; then
-    echo -e "${RED}No search pattern provided${NC}"
-        return 0
-    fi
-
-    local results=()
-    local found=0
-
-    # Enable/disable case-insensitive search
-    if $ignore_case; then
-        shopt -s nocasematch  # ignore uppercase/lowercase
-    else
-        shopt -u nocasematch
-    fi
-
-    #Support wildcard patterns
-    local pattern="*$search*"
-    # Read each line
-    local -a fields
-    while IFS=',' read -r -a fields; do
-        # Search both filename and path
-        if [[ "${fields[1]}" == $pattern || "${fields[2]}" == $pattern ]]; then
-            ((found++))
-            results+=("$(printf "%-20s %-20s %-20s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}")")
-        fi
-    done < <(tail -n +2 "$METADATA_FILE") || {
-        echo -e "${RED}Wasn't possible to read metadata${NC}"
-        return 1
-    }
-
-    shopt -u nocasematch
-
-    # If there are no matches
-    if ((found == 0)); then
-        echo -e "${RED}No matches found${NC}"
-        return 0
-    fi
-
-    # Display results in table
-    echo -e "${GREEN}=== Search Results for '$search': ===${NC}\n"
-    printf "%-20s %-20s %-20s\n" "ID" "NAME" "DELETED"
-    printf "%-20s %-20s %-20s\n" "--------------------" "--------------------" "--------------------"
-    for line in "${results[@]}"; do
-        echo "$line"
-    done
-
-    return 0
-}
-
-
-#################################################
 # Function: display_help
 # Description: Shows usage information
 # Parameters: None
@@ -719,20 +718,57 @@ search_recycled() {
 
 display_help() {
     echo -e "${GREEN}Linux Recycle Bin Simulation${NC}"
-    echo "Usage: recycle_bin.sh [command] [options]"
     echo
-    echo "Commands:"
-    echo "  delete <path>            Delete file or directory"
-    echo "  list [--detailed]        List items in recycle bin"
-    echo "  restore <ID/filename>    Restore file by ID or filename"
-    echo "  empty <ID> [--force ]    Empty the recycle bin"
-    echo "  search [-i] <pattern>    Search for files in recycle bin"
-    echo "  cleanup                  automatically delete items older than RETENTION_DAYS"
-    echo "  quota                    check if recycle bin exceeds MAX_SIZE_MB"
-    echo "  stats                    shows statistics of the recycle bin"
-    echo "  help                     Display this help message"
+    echo "Usage:"
+    echo "  ./recycle_bin.sh [command] [options]"
+    echo
+    echo "Commands and Options:"
+    echo "  delete <path>             Delete a file or directory and move it to the recycle bin."
+    echo "                            Example: ./recycle_bin.sh delete ~/Documents/file.txt"
+    echo
+    echo "  list [--detailed]         List items in the recycle bin."
+    echo "                            --detailed : show full metadata (size, type, owner, deletion date, etc...)."
+    echo "                            Example: ./recycle_bin.sh list --detailed"
+    echo
+    echo "  restore <ID|filename>     Restore a file from the recycle bin using its unique ID or original filename."
+    echo "                            Example: ./recycle_bin.sh restore 1698547200_ab12cd"
+    echo
+    echo "  empty [ID] [--force]      Permanently delete all items or a specific item."
+    echo "                            --force : delete without confirmation."
+    echo "                            Example: ./recycle_bin.sh empty --force"
+    echo "                                     ./recycle_bin.sh empty 1698547200_ab12cd --force"
+    echo
+    echo "  search [-i] <pattern>     Search for files in the recycle bin."
+    echo "                            -i : case-insensitive search."
+    echo "                            Example: ./recycle_bin.sh search report"
+    echo "                                     ./recycle_bin.sh search -i invoice"
+    echo
+    echo "  stats                     Show statistics of the recycle bin (total items, storage used, oldest/newest files)."
+    echo "                            Example: ./recycle_bin.sh stats"
+    echo
+    echo "  cleanup                   Automatically delete items older than RETENTION_DAYS from the recycle bin."
+    echo "                            Example: ./recycle_bin.sh cleanup"
+    echo
+    echo "  quota                     Check current recycle bin usage versus MAX_SIZE_MB."
+    echo "                            Example: ./recycle_bin.sh quota"
+    echo
+    echo "  preview <file_ID>          Preview a file in the recycle bin."
+    echo "                            If the file is text, the first 10 lines are shown."
+    echo "                            If binary, only the file type is displayed."
+    echo "                            Example: ./recycle_bin.sh preview 1698547200_ab12cd"
+    echo
+    echo "  help, -h, --help          Display this help message."
+    echo "                            Example: ./recycle_bin.sh help"
+    echo
+    echo "Configuration Files:"
+    echo "  Main configuration: $CONFIG_FILE"
+    echo "  Metadata file: $METADATA_FILE"
+    echo "  Files storage: $FILES_DIR"
+    echo
+    echo -e "For more details on each command, check the script comments or documentation."
     return 0
 }
+
 
 #################################################
 # Function: show_statistics()
@@ -936,6 +972,48 @@ check_quota() {
 }
 
 #################################################
+# Function: preview_file
+# Description: Preview file information
+# Parameters: ID
+# Returns: 0 on success, 1 on failure
+#################################################
+
+preview_file() {
+    # File ID as parameter
+    local target="$1"
+
+    if [[ -z "$target" ]]; then
+        echo -e "${RED}No file given${NC}"
+        return 1
+    fi
+
+    if [[ ! -f "$FILES_DIR/$target" ]];then
+        echo -e "${RED}$target is not a file${NC}"
+        return 1
+    fi
+
+    local type="$(file "$FILES_DIR/$target" | cut -d: -f2-)"
+
+    # Verify if it's a text file
+    if echo "$type" | grep -q 'text';then
+        echo -e "${GREEN}Preview of the text file${NC}"
+        # Print first 10 lines of the file
+        head -n 10 "$FILES_DIR/$target" || {
+            echo -e "${RED}Wasn't possible to print the first 10 lines of the file${NC}"
+            return 1
+        }
+        return 0
+
+    # If it's a binary file
+    else
+        echo -e "${GREEN}Binary file detected${NC}"
+        # Display file type information
+        echo "File type information:$type"
+        return 0
+    fi
+}
+
+#################################################
 # Function: main
 # Description: Main program logic
 # Parameters: Command line arguments
@@ -944,6 +1022,11 @@ check_quota() {
 
 main() {
     initialize_recyclebin
+
+    if [[ "$1" == "help" || "$1" == "-h" || "$1" == "--help" ]]; then
+        display_help
+        exit 0
+    fi
 
     case "$1" in
         delete)
@@ -958,17 +1041,17 @@ main() {
             shift
             restore_file "$@"
             ;;
-        empty)
-            shift
-            empty_recyclebin "$@"
-            ;;
         search)
             shift
             search_recycled "$@"
             ;;  
-        help)
+        empty)
             shift
-            display_help
+            empty_recyclebin "$@"
+            ;;
+        stats)
+            shift
+            show_statistics
             ;;
         cleanup)
             shift
@@ -978,9 +1061,9 @@ main() {
             shift
             check_quota
             ;;
-        stats)
+        preview)
             shift
-            show_statistics
+            preview_file "$@"
             ;;
         *)
             echo -e "${RED}Invalid option. Use 'help' for usage information.${NC}"
