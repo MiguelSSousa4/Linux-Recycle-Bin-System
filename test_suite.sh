@@ -349,6 +349,39 @@ test_check_quota() {
 
 }
 
+# ===========================
+# Test: Show Statistics Dashboard
+# ===========================
+test_show_statistics() {
+    echo "=== Test: Show Statistics Dashboard ==="
+    setup
+
+    echo "file1 content" > "$TEST_DIR/file1.txt"
+    echo "file2 content" > "$TEST_DIR/file2.txt"
+    mkdir -p "$TEST_DIR/dir1"
+    echo "file3 content" > "$TEST_DIR/dir1/file3.txt"
+
+    $SCRIPT delete "$TEST_DIR/file1.txt"
+    $SCRIPT delete "$TEST_DIR/file2.txt"
+    $SCRIPT delete "$TEST_DIR/dir1"
+
+    OUTPUT=$($SCRIPT stats)
+    assert_success "Show statistics executed"
+
+    echo "$OUTPUT" | grep -q "Total items: 4" && echo "✓ Total items reported correctly"
+
+    echo "$OUTPUT" | grep -q "Total storage used:" && echo "✓ Total storage displayed"
+
+    echo "$OUTPUT" | grep -q "Files:" && echo "✓ Files count displayed"
+    echo "$OUTPUT" | grep -q "Directories:" && echo "✓ Directories count displayed"
+
+    echo "$OUTPUT" | grep -q "Oldest item:" && echo "✓ Oldest item displayed"
+    echo "$OUTPUT" | grep -q "Newest item:" && echo "✓ Newest item displayed"
+
+    echo "$OUTPUT" | grep -q "Average file size:" && echo "✓ Average file size displayed"
+}
+
+
 # === Edge Cases ===
 
 # ===========================
@@ -653,6 +686,7 @@ test_search_exact
 test_search_none
 test_auto_cleanup
 test_check_quota
+test_show_statistics
 
 #Edge Cases
 test_delete_non_existing_file
