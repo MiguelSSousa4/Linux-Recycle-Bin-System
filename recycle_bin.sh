@@ -258,7 +258,7 @@ list_recycled() {
 
     # verify if recycle bin is empty
     if [[ $(wc -l < "$METADATA_FILE") -le 1 ]]; then
-    echo -e "${RED}Recycle bin is empty${NC}"
+        echo -e "${RED}Recycle bin is empty${NC}"
         return 0
     fi
 
@@ -715,6 +715,7 @@ display_help() {
     echo "  search [-i] <pattern>    Search for files in recycle bin"
     echo "  cleanup                  automatically delete items older than RETENTION_DAYS"
     echo "  quota                    check if recycle bin exceeds MAX_SIZE_MB"
+    echo "  stats                    shows statistics of the recycle bin"
     echo "  help                     Display this help message"
     return 0
 }

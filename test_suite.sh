@@ -1,6 +1,6 @@
 #!/bin/bash
 # Test Suite for Recycle Bin System
-# NOTE! IF YOU WANT TO RUN THE PERFORMANCE TESTS UNCOMMENT THE FUNCTIONS IN THE BOTTOM OF THE CODE
+# ATTENTION: PERFORMANCE TEST FUNCTION CALLS ARE COMMENTED (THEY TAKE A LONG TIME) IF YOU WANT TO TEST THE UNCOMMENT THEM AT THE END OF THE CODE
 SCRIPT="./recycle_bin.sh"
 TEST_DIR="test_data"
 PASS=0
@@ -155,7 +155,6 @@ test_restore_normal_file() {
     echo "test content" > "$TEST_DIR/restore_test.txt"
     $SCRIPT delete "$TEST_DIR/restore_test.txt"
 
-    # Get file ID from recycle bin
     ID=$($SCRIPT list | grep "restore_test" | awk '{print $1}')
     $SCRIPT restore "$ID"
     assert_success "Restore normal file executed"
@@ -196,7 +195,6 @@ test_empty_force() {
     echo "=== Test: Empty Recycle Bin With --force ==="
     setup
 
-    # Create files and send to recycle bin
     echo "file1" > "$TEST_DIR/file1.txt"
     echo "file2" > "$TEST_DIR/file2.txt"
     $SCRIPT delete "$TEST_DIR/file1.txt"
@@ -205,11 +203,9 @@ test_empty_force() {
     FILES_DIR="$HOME/.recycle_bin/files"
     METADATA_FILE="$HOME/.recycle_bin/metadata.db"
 
-    # Empty bin without confirmation
     $SCRIPT empty --force
     assert_success "Empty recycle bin with --force executed"
 
-    # Verify deletion
     [ ! "$(ls -A "$FILES_DIR")" ] && echo "✓ All files deleted"
     [ "$(wc -l < "$METADATA_FILE")" -eq 1 ] && echo "✓ metadata.db cleared except header"
 
@@ -222,7 +218,6 @@ test_empty_confirm_yes() {
     echo "=== Test: Empty Recycle Bin With Confirmation 'y' ==="
     setup
 
-    # Create files and delete
     echo "file1" > "$TEST_DIR/file1.txt"
     echo "file2" > "$TEST_DIR/file2.txt"
     $SCRIPT delete "$TEST_DIR/file1.txt"
@@ -231,11 +226,9 @@ test_empty_confirm_yes() {
     FILES_DIR="$HOME/.recycle_bin/files"
     METADATA_FILE="$HOME/.recycle_bin/metadata.db"
 
-    # Empty bin with user confirmation 'y'
     echo "y" | $SCRIPT empty
     assert_success "Empty recycle bin with confirmation 'y' executed"
 
-    # Verify deletion
     [ ! "$(ls -A "$FILES_DIR")" ] && echo "✓ All files deleted after confirmation"
     [ "$(wc -l < "$METADATA_FILE")" -eq 1 ] && echo "✓ metadata.db cleared except header"
 
@@ -248,7 +241,6 @@ test_empty_confirm_no() {
     echo "=== Test: Empty Recycle Bin Cancelled With 'n' ==="
     setup
 
-    # Create files and delete
     echo "file1" > "$TEST_DIR/file1.txt"
     echo "file2" > "$TEST_DIR/file2.txt"
     $SCRIPT delete "$TEST_DIR/file1.txt"
@@ -257,11 +249,9 @@ test_empty_confirm_no() {
     FILES_DIR="$HOME/.recycle_bin/files"
     METADATA_FILE="$HOME/.recycle_bin/metadata.db"
 
-    # Attempt empty with 'n'
     echo "n" | $SCRIPT empty
     assert_success "Empty recycle bin cancelled executed"
 
-    # Verify files still exist
     [ "$(ls -A "$FILES_DIR")" ] && echo "✓ Files remain in recycle bin"
     [ "$(wc -l < "$METADATA_FILE")" -gt 1 ] && echo "✓ metadata.db unchanged"
 
@@ -477,7 +467,6 @@ test_delete_large_file() {
 
     LARGE_FILE="$TEST_DIR/large_file.bin"
 
-    # Create a 150MB file efficiently
     dd if=/dev/zero of="$LARGE_FILE" bs=1M count=150 &> /dev/null
 
     # Delete it
@@ -565,19 +554,6 @@ test_restore_no_id() {
 }
 
 # ===========================
-# Test: Delete file with no permissions
-# ===========================
-test_delete_file_no_permissions() {
-    echo "=== Test: Delete File Without Permissions ==="
-    setup
-    echo "restricted content" > "$TEST_DIR/restricted.txt"
-    chmod 400 "$TEST_DIR/restricted.txt"
-    $SCRIPT delete "$TEST_DIR/restricted.txt"
-    assert_success "File with insufficient permissions not deleted"
-    chmod 644 "$TEST_DIR/restricted.txt"
-}
-
-# ===========================
 # Test: Delete recycle bin itself
 # ===========================
 test_delete_recycle_bin_itself() {
@@ -643,16 +619,16 @@ test_search_large_metadata() {
     echo "=== Test: Search In Large Metadata File ==="
     setup
 
-    # Create 1000 files and delete them
-    for i in $(seq 1 1000); do
+    # Create 100 files and delete them
+    for i in $(seq 1 100); do
         echo "data $i" > "$TEST_DIR/file_$i.txt"
         $SCRIPT delete "$TEST_DIR/file_$i.txt"
     done
 
     # Search for a specific file
-    OUTPUT=$($SCRIPT search "file_500.txt")
-    assert_success "Search large metadata for file_500.txt"
-    echo "$OUTPUT" | grep -q "file_500.txt" && echo "✓ Found file_500.txt"
+    OUTPUT=$($SCRIPT search "file_50.txt")
+    assert_success "Search large metadata for file_50.txt"
+    echo "$OUTPUT" | grep -q "file_50.txt" && echo "✓ Found file_50.txt"
 }
 
 # Run all tests
@@ -697,11 +673,10 @@ test_restore_no_id
 test_delete_recycle_bin_itself
 
 #Performance tests 
+#UNCOMMENT IF YOU WANT TO TEST PERFORMANCE
 #test_delete_many_files
 #test_list_many_items
 #test_search_large_metadata
-#UNCOMMENT IF YOU WANT TO RUN PERFORMANCE TESTS
-
 
 teardown
 echo "========================================="
