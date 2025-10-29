@@ -381,6 +381,41 @@ test_show_statistics() {
     echo "$OUTPUT" | grep -q "Average file size:" && echo "✓ Average file size displayed"
 }
 
+# ===========================
+# Test: Preview File 
+# ===========================
+test_preview_file() {
+    echo "=== Test: Preview File ==="
+    setup
+
+    TEXT_FILE="$TEST_DIR/sample.txt"
+    mkdir -p "$TEST_DIR"
+    for i in $(seq 1 15); do
+        echo "Line $i" >> "$TEXT_FILE"
+    done
+    $SCRIPT delete "$TEXT_FILE"
+    TEXT_ID=$($SCRIPT list | grep "sample.txt" | awk '{print $1}')
+
+    OUTPUT_TEXT=$($SCRIPT preview "$TEXT_ID")
+    assert_success "Preview text file executed"
+    LINES_COUNT=$(echo "$OUTPUT_TEXT" | wc -l)
+    if [ "$LINES_COUNT" -eq 11 ]; then
+        echo "✓ Text file preview shows first 10 lines"
+    else
+        echo "✗ Text file preview failed; expected 10 lines, got $LINES_COUNT"
+    fi
+
+    BIN_FILE="$TEST_DIR/sample.bin"
+    dd if=/dev/urandom of="$BIN_FILE" bs=1K count=1 &> /dev/null
+    $SCRIPT delete "$BIN_FILE"
+    BIN_ID=$($SCRIPT list | grep "sample.bin" | awk '{print $1}')
+
+    OUTPUT_BIN=$($SCRIPT preview "$BIN_ID")
+    assert_success "Preview binary file executed"
+    echo "$OUTPUT_BIN" | grep -q "File type information:" && echo "✓ Binary file preview shows file type info" || \
+        echo "✗ Binary file preview failed; file type info missing"
+
+}
 
 # === Edge Cases ===
 
@@ -687,6 +722,7 @@ test_search_none
 test_auto_cleanup
 test_check_quota
 test_show_statistics
+test_preview_file
 
 #Edge Cases
 test_delete_non_existing_file
