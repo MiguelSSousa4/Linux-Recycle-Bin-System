@@ -129,20 +129,6 @@ delete_file() {
             continue
         fi
 
-
-
-        # Check if there is no read permissions
-        if [[ ! -r "$target" ]];then
-        echo -e "${RED}Cannot move '$target': no read permissions${NC}"
-            continue
-        fi
-
-        # Check if there is no write permissions
-        if [[ ! -w "$target" ]];then
-        echo -e "${RED}Cannot move '$target': no write permissions${NC}"
-            continue
-        fi
-
         #Check if the target is the recycle bin itself or its contents
         if [[ "$target" == "$RECYCLE_BIN_DIR"* ]];then
         echo -e "${RED}Cannot delete recycle bin or its contents${NC}"
@@ -394,7 +380,7 @@ restore_file() {
     # Check if original path no longer exists
     if [[ ! -d "$original_path" ]];then
         mkdir -p "$original_path" || { 
-        echo -e "${RED}Failed to create directory '$original_path'. Permission denied?${NC}"; 
+            echo -e "${RED}Failed to create directory '$original_path'. Permission denied?${NC}"; 
             return 1; 
         }
     fi
@@ -833,8 +819,6 @@ show_statistics() {
         used_percent=$(( total_size_mb * 100 / max_size_mb ))
     fi
     echo -e "Total storage used: ${GREEN}${total_size_mb} MB${NC} (${used_percent}% of quota)"
-
-
     
     # Oldest and newest items (by deletion date)
     local oldest newest
@@ -857,7 +841,6 @@ show_statistics() {
         echo -e "${RED}Wasn't possible to get the average file size${NC}"
         return 1
     }
-
 
     echo -e "Average file size: ${GREEN}${avg_size} KB${NC}"
 
