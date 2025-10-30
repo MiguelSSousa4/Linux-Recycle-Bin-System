@@ -21,7 +21,7 @@ chmod +x recycle_bin.sh
 ## Usage
 In order to use this recycle bin just run this in the command line:
 ```bash
-recycle_bin.sh <command> [arguments]
+./recycle_bin.sh <command> [arguments]
 ```
 
 ## Features
