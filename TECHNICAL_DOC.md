@@ -34,12 +34,16 @@
 ## restore_file()
 
 ![DF3](/diagrams/DF3.png)
-
 1) The user inserts the command and the function retrieves data from the metadata, in order to get the desired file
 
-2) The function then goes through the 
+2) The function then goes through the Recycle Bin FIles directory and moves the file back to its original path
 
 
+## empty_recyclebin()
+
+![DF4](/diagrams/DF4.png)
+
+##
 
  (1) The function checks for target file/directory provided by the user, returning an error if there are no arguments;
 
