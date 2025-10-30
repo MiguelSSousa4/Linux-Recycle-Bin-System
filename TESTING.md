@@ -150,6 +150,8 @@ Miguel Sousa
    `./recycle_bin.sh delete file1.txt file2.txt test_dir`
 2. Run: `./recycle_bin.sh list`
 3. Verify that all deleted files and directories are displayed in the list output
+4. Run: `./recycle_bin.sh list --detailed`
+5. Verify that all deleted files and directories are displayed with all the details.
 
 **Expected Result:**
 - All deleted files and directories appear in the list output
@@ -163,7 +165,7 @@ Miguel Sousa
 
 **Status:** Pass 
 
-**Screenshots:** ![alt text](screenshots/list_nonempty_bin.png)
+**Screenshots:** ![alt text](screenshots/list_non_empty_bin.png)
 
 ### Test Case 7: Restore Single File
 **Objective:** Verify that a single file can be restored successfully from the recycle bin
@@ -330,7 +332,42 @@ Miguel Sousa
 
 **Screenshots:** ![alt text](screenshots/display_help.png)
 
-### Test Case 13: Delete Filenames with Spaces
+### Test Case 13 : Statistics Dashboard
+**Objective**: Verify that the stats command correctly displays the recycle bin statistics, including total files, total size, most recently deleted file, and oldest file.
+
+**Steps:**
+1. Ensure the recycle bin contains several items:
+`echo "file1" > file1.txt`  
+`echo "file2" > file2.txt`  
+`./recycle_bin.sh delete file1.txt`
+`./recycle_bin.sh delete file2.txt`    
+2. Run the `stats` command:
+3. Observe the output.
+4. Verify that all key statistics are displayed and match the current contents of the recycle bin.
+
+**Expected Results:**
+- The command outputs a summary including:
+  - Total number of items in the recycle bin
+  - Total storage size used
+  - Date and time of the most recent deletion
+  - Date and time of the oldest item
+- Output is formatted clearly in a list.
+- No errors occur during execution.
+
+**Actual Results:**
+- The command outputs a summary including:
+  - Total number of items in the recycle bin
+  - Total storage size used
+  - Date and time of the most recent deletion
+  - Date and time of the oldest item
+- Output is formatted clearly in a table or list.
+- No errors occur during execution.
+
+**Status:** Pass 
+
+**Screenshots:**  ![alt text](screenshots/statistics_dashboard.png)
+
+### Test Case 14: Delete Filenames with Spaces
 **Objective:** Verify that files with spaces in their names can be deleted successfully
 
 **Steps:**
@@ -357,7 +394,7 @@ Miguel Sousa
 
 **Screenshots:** ![alt text](screenshots/delete_filename_with_spaces.png)
 
-### Test Case 14: Delete Files with Special Characters (!@#$%^&*)
+### Test Case 15: Delete Files with Special Characters (!@#$%^&*)
 **Objective:** Verify that files with special characters in their names can be deleted successfully
 
 **Steps:**
@@ -384,7 +421,7 @@ Miguel Sousa
 
 **Screenshots:** ![alt text](screenshots/delete_with_special_char.png)
 
-### Test Case 15: Delete Directories with Many Files
+### Test Case 16: Delete Directories with Many Files
 **Objective:** Verify that a directory containing many files can be deleted successfully
 
 **Steps:**
@@ -412,7 +449,7 @@ Miguel Sousa
 
 **Screenshots:** ![alt text](screenshots/delete_directory_many_files.png)
 
-### Test Case 16: Delete Files Without Read Permissions
+### Test Case 17: Delete Files Without Read Permissions
 **Objective:** Verify that files without read permissions cannot be deleted and display an appropriate error
 
 **Steps:**
@@ -441,7 +478,7 @@ Miguel Sousa
 
 **Screenshots:** ![alt text](screenshots/delete_without_read_permission.png)
 
-### Test Case 17: Restoring When Original Path Has New File With Same Name
+### Test Case 18: Restoring When Original Path Has New File With Same Name
 **Objective:** Verify that when a file with the same name already exists in the original location, the user is correctly prompted to choose an action (Overwrite, Restore with modified name, or Cancel).
 
 **Steps:**
@@ -470,7 +507,7 @@ Miguel Sousa
 
 **Screenshots:** ![alt text](screenshots/restore_same_filename.png)
 
-### Test Case 18: Invalid command line arguments
+### Test Case 19: Invalid command line arguments
 **Objective:** Verify that proper error handlings takes place when invalid command line arguments are used
 
 **Steps:**
@@ -489,7 +526,7 @@ Miguel Sousa
 
 **Screenshots:** ![alt text](screenshots/invalid_command.png)
 
-### Test Case 19: Missing required parameters
+### Test Case 20: Missing required parameters
 **Objective:** Verify that proper error message is displayed when missing required parameters
 
 **Steps:**
@@ -506,7 +543,7 @@ Miguel Sousa
 
 **Screenshots:** ![alt text](screenshots/missing_parameters.png)
 
-### Test Case 20: Insufficient Disk Space
+### Test Case 21: Insufficient Disk Space
 **Objective:** Verify that the script properly detects and handles the case where there is not enough disk space in the recycle bin to move the target file.
 
 **Steps:**
@@ -539,7 +576,7 @@ Miguel Sousa
 
 **Screenshots:** ![alt text](screenshots/insufficient_disk_space.png)
 
-### Test Case 21: Attempting to Delete Recycle Bin Itself
+### Test Case 22: Attempting to Delete Recycle Bin Itself
 **Objective:** Verify that the script prevents deletion of the recycle bin directory or its contents.
 
 **Steps:** 
@@ -570,10 +607,10 @@ Miguel Sousa
 ## Test Summary
 | Category | Total Tests | Passed | Failed | Pass Rate |
 |----------|-------------|--------|--------|-----------|
-| Basic Functionality | 12 | 12 | 0 | 100% |
+| Basic Functionality | 13 | 13 | 0 | 100% |
 | Edge Cases | 5 | 5 | 0 | 100% |
 | Error Handling | 4 | 4 | 0 | 100% |
-| **TOTAL** | **21** | **21** | **0** | **100%** |
+| **TOTAL** | **22** | **22** | **0** | **100%** |
 
 
 
