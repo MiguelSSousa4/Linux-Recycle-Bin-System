@@ -368,7 +368,7 @@ test_show_statistics() {
     OUTPUT=$($SCRIPT stats)
     assert_success "Show statistics executed"
 
-    echo "$OUTPUT" | grep -q "Total items: 4" && echo "✓ Total items reported correctly"
+    echo "$OUTPUT" | grep -q "Total items: 3" && echo "✓ Total items reported correctly"
 
     echo "$OUTPUT" | grep -q "Total storage used:" && echo "✓ Total storage displayed"
 

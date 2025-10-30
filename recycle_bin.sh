@@ -250,7 +250,6 @@ delete_file() {
 #################################################
 
 list_recycled() {
-    
     if [[ -n "$1" && "$1" != "--detailed" ]]; then
         echo -e "${RED}Invalid option: $1${NC}"
         return 1
