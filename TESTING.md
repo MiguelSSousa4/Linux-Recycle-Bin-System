@@ -1,5 +1,12 @@
 # Manual Testing Guide
 
+## Authors
+Alan Marques
+125046
+
+Miguel Sousa
+125624
+
 ### Test Case 1: Delete Single File
 
 **Objective:** Verify that a single file can be deleted successfully
@@ -306,7 +313,7 @@
 **Steps:**
 1. Run: `./recycle_bin.sh help`
 2. Observe the output
-3. Verify that all commands (`delete`, `list`, `restore`, `empty`, `search`, `cleanup`, `quota`, `stats`, `help`) are listed
+3. Verify that all commands (`delete`, `list`, `restore`, `empty`, `search`, `stats`, `cleanup`, `quota`, `preview`, `help`) are listed
 4. Verify that usage instructions are clear and formatted correctly
 
 **Expected Result:**
@@ -559,6 +566,14 @@
 **Status:** Pass 
 
 **Screenshots:** ![alt text](screenshots/delete_bin.png)
+
+## Test Summary
+| Category | Total Tests | Passed | Failed | Pass Rate |
+|----------|-------------|--------|--------|-----------|
+| Basic Functionality | 12 | 12 | 0 | 100% |
+| Edge Cases | 5 | 5 | 0 | 100% |
+| Error Handling | 4 | 4 | 0 | 100% |
+| **TOTAL** | **21** | **21** | **0** | **100%** |
 
 
 

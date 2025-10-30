@@ -111,21 +111,21 @@ delete_file() {
 
     local target
     for target in "$@"; do
+
         # Error for invalid target
         if [[ ! -e "$target" && ! -L "$target" ]]; then
             echo -e "${RED}File or directory '$target' does not exist${NC}"
             continue
         fi
 
-        # Check if there is no read permissions
-        if [[ ! -r "$target" ]];then
-        echo -e "${RED}Cannot move '$target': no read permissions${NC}"
+        if [[ "$target" == *".."* ]]; then
+            echo -e "${RED}Invalid path: cannot contain '..'${NC}"
             continue
         fi
-
-        # Check if there is no write permissions
-        if [[ ! -w "$target" ]];then
-        echo -e "${RED}Cannot move '$target': no write permissions${NC}"
+        
+        # Avoid absolute paths targeting system files
+        if [[ "$target" == /* && "$target" != "$HOME/"* ]]; then
+            echo -e "${RED}Refusing to operate on system paths${NC}"
             continue
         fi
 
@@ -380,7 +380,7 @@ restore_file() {
     # Check if original path no longer exists
     if [[ ! -d "$original_path" ]];then
         mkdir -p "$original_path" || { 
-        echo -e "${RED}Failed to create directory '$original_path'. Permission denied?${NC}"; 
+            echo -e "${RED}Failed to create directory '$original_path'. Permission denied?${NC}"; 
             return 1; 
         }
     fi
@@ -401,15 +401,20 @@ restore_file() {
     # Check if file already exists at original path
     if [[ -e "$restore_path" ]];then
         local action=""
-        shopt -s nocasematch
 
-        # Ask user for action
-        while [[ ! "$action" =~ ^(overwrite|restore|cancel)$ ]]; do
+        while true; do
             echo "File already exists at original path! Choose action (Overwrite/Restore/Cancel): "
             echo "Overwrite: Overwrite existing file"
             echo "Restore: Restore with modified name"
             echo "Cancel: Cancel operation"
             read -r action
+
+            action=$(printf '%s' "$action" | tr '[:upper:]' '[:lower:]')
+
+            case "$action" in
+                overwrite|restore|cancel) break;;
+                *) echo "Invalid option. Please type Overwrite, Restore, or Cancel.";;
+            esac
         done
 
         # Overwrite the existing file
@@ -458,8 +463,6 @@ restore_file() {
             return 1
         fi
 
-        shopt -u nocasematch
-
     else
         # Restore the file
         mv "$recycle_path" "$restore_path" || {
@@ -484,6 +487,78 @@ restore_file() {
 }
 
 #################################################
+# Function: search_recycled
+# Description: Searches for files in recycle bin
+# Parameters: $1 - search pattern
+# Returns: 0 on success, 1 on failure
+#################################################
+
+search_recycled() { 
+    
+    # Check for case-insensitive flag
+    local ignore_case=false
+    if [[ $1 == "-i" ]]; then
+        ignore_case=true
+        shift
+    fi
+
+    local search="$1"
+    if [[ -z "$search" ]]; then
+    echo -e "${RED}No search pattern provided${NC}"
+        return 0
+    fi
+
+    local results=()
+    local found=0
+
+    if $ignore_case; then
+        # Lowercase the search pattern
+        lc_pattern=$(printf '%s' "$search" | tr '[:upper:]' '[:lower:]')
+    else
+        lc_pattern="$search"
+    fi
+
+    #Support wildcard patterns
+    local pattern="*$lc_pattern*"
+    # Read each line
+    local -a fields
+    while IFS=',' read -r -a fields; do
+        local name="${fields[1]}"
+        local path_field="${fields[2]}"
+
+        if $ignore_case; then
+            name=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
+            path_field=$(printf '%s' "$path_field" | tr '[:upper:]' '[:lower:]')
+        fi
+
+        # Search both filename and path
+        if [[ "$name" == $pattern || "$path_field" == $pattern ]]; then
+            ((found++))
+            results+=("$(printf "%-20s %-20s %-20s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}")")
+        fi
+    done < <(tail -n +2 "$METADATA_FILE") || {
+        echo -e "${RED}Wasn't possible to read metadata${NC}"
+        return 1
+    }
+
+    # If there are no matches
+    if ((found == 0)); then
+        echo -e "${RED}No matches found${NC}"
+        return 0
+    fi
+
+    # Display results in table
+    echo -e "${GREEN}=== Search Results for '$search': ===${NC}\n"
+    printf "%-20s %-20s %-20s\n" "ID" "NAME" "DELETED"
+    printf "%-20s %-20s %-20s\n" "--------------------" "--------------------" "--------------------"
+    for line in "${results[@]}"; do
+        echo "$line"
+    done
+
+    return 0
+}
+
+#################################################
 # Function: empty_recyclebin
 # Description: Permanently deletes all items
 # Parameters: None
@@ -500,13 +575,12 @@ empty_recyclebin() {
         # Require user confirmation
         echo -e "${YELLOW}WARNING: This will permanently delete all $total_items items${NC}"
         echo "Are you sure? This cannot be undone (y/n): "
-        shopt -s nocasematch
-        read input
-
+        read -r input
+        input=$(printf '%s' "$input" | tr '[:upper:]' '[:lower:]')
         # If yes
         if [[ "$input" == "y" ]];then
             # Permanently delete all files
-            rm -rf "$FILES_DIR"/* || {
+            rm -rf "${FILES_DIR:?}"/* || {
                 echo -e "${RED}Wasn't possible to empty the recycle bin.${NC}"
                 return 1
             }
@@ -533,8 +607,6 @@ empty_recyclebin() {
             return 1
         }
 
-        shopt -u nocasematch
-
     else 
         local arg1="$1"
         local arg2="$2"
@@ -542,7 +614,7 @@ empty_recyclebin() {
 
         # Empty all without confirmation
         if [[ "$arg1" == "--force" ]];then
-            rm -rf "$FILES_DIR"/* || {
+            rm -rf "${FILES_DIR:?}"/* || {
                 echo -e "${RED}Wasn't possible to empty the recycle bin.${NC}"
                 return 1
             }
@@ -573,7 +645,7 @@ empty_recyclebin() {
 
             # Permanently delete specific file without confirmation
             if [[ "$arg2" == "--force" ]];then
-                rm -rf "$FILES_DIR"/"$arg1"  || {
+                rm -rf "${FILES_DIR:?}/$arg1" || {
                     echo -e "${RED}Wasn't possible to remove the file${NC}"
                     return 1
                 }
@@ -590,14 +662,14 @@ empty_recyclebin() {
             else 
                 echo -e "${YELLOW}WARNING: This will permanently delete $original_name${NC}"
                 echo "Are you sure? This cannot be undone (y/n): "
-                shopt -s nocasematch
-                read input
+                read -r input
+                input=$(printf '%s' "$input" | tr '[:upper:]' '[:lower:]')
 
                 if [[ "$input" == "y" ]];then
-                    rm -rf "$FILES_DIR"/"$arg1"  || {
+                    rm -rf "${FILES_DIR:?}/$arg1" || {
                         echo -e "${RED}Wasn't possible to remove the file${NC}"
                         return 1
-                }
+                    }
 
                     printf "%-20s %-20s %-20s %-10s\n" "ID" "NAME" "DELETED" "SIZE"
                     printf "%-20s %-20s %-20s %-10s\n" "--------------------" "--------------------" "--------------------" "----------"
@@ -630,73 +702,6 @@ empty_recyclebin() {
 }
 
 #################################################
-# Function: search_recycled
-# Description: Searches for files in recycle bin
-# Parameters: $1 - search pattern
-# Returns: 0 on success, 1 on failure
-#################################################
-
-search_recycled() { 
-    
-    # Check for case-insensitive flag
-    local ignore_case=false
-    if [[ $1 == "-i" ]]; then
-        ignore_case=true
-        shift
-    fi
-
-    local search="$1"
-    if [[ -z "$search" ]]; then
-    echo -e "${RED}No search pattern provided${NC}"
-        return 0
-    fi
-
-    local results=()
-    local found=0
-
-    # Enable/disable case-insensitive search
-    if $ignore_case; then
-        shopt -s nocasematch  # ignore uppercase/lowercase
-    else
-        shopt -u nocasematch
-    fi
-
-    #Support wildcard patterns
-    local pattern="*$search*"
-    # Read each line
-    local -a fields
-    while IFS=',' read -r -a fields; do
-        # Search both filename and path
-        if [[ "${fields[1]}" == $pattern || "${fields[2]}" == $pattern ]]; then
-            ((found++))
-            results+=("$(printf "%-20s %-20s %-20s\n" "${fields[0]}" "${fields[1]}" "${fields[3]}")")
-        fi
-    done < <(tail -n +2 "$METADATA_FILE") || {
-        echo -e "${RED}Wasn't possible to read metadata${NC}"
-        return 1
-    }
-
-    shopt -u nocasematch
-
-    # If there are no matches
-    if ((found == 0)); then
-        echo -e "${RED}No matches found${NC}"
-        return 0
-    fi
-
-    # Display results in table
-    echo -e "${GREEN}=== Search Results for '$search': ===${NC}\n"
-    printf "%-20s %-20s %-20s\n" "ID" "NAME" "DELETED"
-    printf "%-20s %-20s %-20s\n" "--------------------" "--------------------" "--------------------"
-    for line in "${results[@]}"; do
-        echo "$line"
-    done
-
-    return 0
-}
-
-
-#################################################
 # Function: display_help
 # Description: Shows usage information
 # Parameters: None
@@ -705,26 +710,63 @@ search_recycled() {
 
 display_help() {
     echo -e "${GREEN}Linux Recycle Bin Simulation${NC}"
-    echo "Usage: recycle_bin.sh [command] [options]"
     echo
-    echo "Commands:"
-    echo "  delete <path>            Delete file or directory"
-    echo "  list [--detailed]        List items in recycle bin"
-    echo "  restore <ID/filename>    Restore file by ID or filename"
-    echo "  empty <ID> [--force ]    Empty the recycle bin"
-    echo "  search [-i] <pattern>    Search for files in recycle bin"
-    echo "  cleanup                  automatically delete items older than RETENTION_DAYS"
-    echo "  quota                    check if recycle bin exceeds MAX_SIZE_MB"
-    echo "  stats                    shows statistics of the recycle bin"
-    echo "  help                     Display this help message"
+    echo "Usage:"
+    echo "  ./recycle_bin.sh [command] [options]"
+    echo
+    echo "Commands and Options:"
+    echo "  delete <path>             Delete a file or directory and move it to the recycle bin."
+    echo "                            Example: ./recycle_bin.sh delete ~/Documents/file.txt"
+    echo
+    echo "  list [--detailed]         List items in the recycle bin."
+    echo "                            --detailed : show full metadata (size, type, owner, deletion date, etc...)."
+    echo "                            Example: ./recycle_bin.sh list --detailed"
+    echo
+    echo "  restore <ID|filename>     Restore a file from the recycle bin using its unique ID or original filename."
+    echo "                            Example: ./recycle_bin.sh restore 1698547200_ab12cd"
+    echo
+    echo "  empty [ID] [--force]      Permanently delete all items or a specific item."
+    echo "                            --force : delete without confirmation."
+    echo "                            Example: ./recycle_bin.sh empty --force"
+    echo "                                     ./recycle_bin.sh empty 1698547200_ab12cd --force"
+    echo
+    echo "  search [-i] <pattern>     Search for files in the recycle bin."
+    echo "                            -i : case-insensitive search."
+    echo "                            Example: ./recycle_bin.sh search report"
+    echo "                                     ./recycle_bin.sh search -i invoice"
+    echo
+    echo "  stats                     Show statistics of the recycle bin (total items, storage used, oldest/newest files)."
+    echo "                            Example: ./recycle_bin.sh stats"
+    echo
+    echo "  cleanup                   Automatically delete items older than RETENTION_DAYS from the recycle bin."
+    echo "                            Example: ./recycle_bin.sh cleanup"
+    echo
+    echo "  quota                     Check current recycle bin usage versus MAX_SIZE_MB."
+    echo "                            Example: ./recycle_bin.sh quota"
+    echo
+    echo "  preview <file_ID>          Preview a file in the recycle bin."
+    echo "                            If the file is text, the first 10 lines are shown."
+    echo "                            If binary, only the file type is displayed."
+    echo "                            Example: ./recycle_bin.sh preview 1698547200_ab12cd"
+    echo
+    echo "  help, -h, --help          Display this help message."
+    echo "                            Example: ./recycle_bin.sh help"
+    echo
+    echo "Configuration Files:"
+    echo "  Main configuration: $CONFIG_FILE"
+    echo "  Metadata file: $METADATA_FILE"
+    echo "  Files storage: $FILES_DIR"
+    echo
+    echo -e "For more details on each command, check the script comments or documentation."
     return 0
 }
+
 
 #################################################
 # Function: show_statistics()
 # Description: Displays statistics about the recycle bin
 # Parameters: None
-# Returns: 0
+# Returns: 0 on success, 1 on failure
 #################################################
 
 show_statistics() {
@@ -736,49 +778,73 @@ show_statistics() {
 
     echo -e "${GREEN}=== Recycle Bin Statistics ===${NC}"
 
-    # Total items
-    local total_items
-    local lines=$(wc -l < "$METADATA_FILE")
-    total_items=$(( lines > 0 ? lines - 1 : 0 ))
-    echo "Total items: $total_items"
+    total_items=-1
+    file_count=0
+    dir_count=0
 
+    while IFS=',' read -r id name path delete size type permissions owner; do
+
+        total_items=$((total_items + 1))
+
+        if [[ "$type" == "file" ]];then
+            file_count=$((file_count + 1))
+        elif [[ "$type" == "directory" ]];then
+            dir_count=$((dir_count + 1))
+        fi
+    done < "$METADATA_FILE"
+
+    echo "Total Items: $total_items"
+    echo "Files: $file_count"
+    echo "Directories: $dir_count"
 
     # Total storage used (bytes)
     local total_size_bytes total_size_mb
-    total_size_bytes=$(awk -F',' '{sum += $5} END {print sum}' "$METADATA_FILE")
+    total_size_bytes=$(awk -F',' '{sum += $5} END {print sum}' "$METADATA_FILE") || {
+        echo -e "${RED}Wasn't possible to get total storage used in bytes${NC}"
+        return 1
+    }
+
     total_size_mb=$(( total_size_bytes / 1024 / 1024 ))
 
     # Quota information
-    local MAX_SIZE_MB used_percent
-    MAX_SIZE_MB=$(grep -E '^MAX_SIZE_MB=' "$CONFIG_FILE" | cut -d'=' -f2)
-    MAX_SIZE_MB=${MAX_SIZE_MB:-0}
+    local max_size_mb used_percent
+    max_size_mb=$(grep -E '^MAX_SIZE_MB=' "$CONFIG_FILE" | cut -d'=' -f2) || {
+        echo -e "${RED}Wasn't possible to get max size from config file${NC}"
+        return 1
+    }
+
+    max_size_mb=${max_size_mb:-0}
     used_percent=0
-    if (( MAX_SIZE_MB > 0 )); then
-        used_percent=$(( total_size_mb * 100 / MAX_SIZE_MB ))
+    if (( max_size_mb > 0 )); then
+        used_percent=$(( total_size_mb * 100 / max_size_mb ))
     fi
     echo -e "Total storage used: ${GREEN}${total_size_mb} MB${NC} (${used_percent}% of quota)"
-
-    # Breakdown by type
-    local files_count dirs_count
-    files_count=$(grep -c ',file,' "$METADATA_FILE" 2>/dev/null || echo 0)
-    
     
     # Oldest and newest items (by deletion date)
     local oldest newest
-    oldest=$(awk -F',' 'NR==1 {oldest=$4; name=$2} {if ($4 < oldest) {oldest=$4; name=$2}} END {print name " (" oldest ")"}' "$METADATA_FILE")
-    newest=$(awk -F',' 'NR>1 {if ($4 > newest || NR==2) {newest=$4; name=$2}} END {print name " (" newest ")"}' "$METADATA_FILE"
-)
-    echo -e "Oldest item: ${NC}${oldest}${NC}"
-    echo -e "Newest item: ${NC}${newest}${NC}"
+    oldest=$(awk -F',' 'NR==1 {oldest=$4; name=$2} {if ($4 < oldest) {oldest=$4; name=$2}} END {print name " (" oldest ")"}' "$METADATA_FILE") || {
+        echo -e "${RED}Wasn't possible to get oldest file from metadata file${NC}"
+        return 1 
+    }
+
+    newest=$(awk -F',' 'NR>1 {if ($4 > newest || NR==2) {newest=$4; name=$2}} END {print name " (" newest ")"}' "$METADATA_FILE") || {
+        echo -e "${RED}Wasn't possible to get newest file from metadata file${NC}"
+        return 1 
+    }
+
+    echo "Oldest item: ${oldest}"
+    echo "Newest item: ${newest}"
 
     # Average file size
     local avg_size
-    avg_size=$(awk -F',' 'NR>1 {sum+=$5; count++} END {if (count>0) printf "%.2f", sum/count/1024}' "$METADATA_FILE")
-
+    avg_size=$(awk -F',' 'NR>1 {sum+=$5; count++} END {if (count>0) printf "%.2f", sum/count/1024}' "$METADATA_FILE") || {
+        echo -e "${RED}Wasn't possible to get the average file size${NC}"
+        return 1
+    }
 
     echo -e "Average file size: ${GREEN}${avg_size} KB${NC}"
 
-    echo -e "$===============================$"
+    echo "==============================="
 }
 
 #################################################
@@ -873,10 +939,6 @@ check_quota() {
     local fields
     IFS='=' read -r -a fields <<< "$line"
     local max_size="${fields[1]}"
-    local actual_size=$(du -sm "$FILES_DIR" | cut -f1) || {
-        echo -e "${RED}Wasn't possible to get recycle bin's actual size${NC}"
-        return 1
-    }
 
     # Total storage used (bytes)
     local total_size_bytes=$(awk -F',' '{sum += $5} END {print sum}' "$METADATA_FILE") || {
@@ -901,6 +963,48 @@ check_quota() {
 }
 
 #################################################
+# Function: preview_file
+# Description: Preview file information
+# Parameters: ID
+# Returns: 0 on success, 1 on failure
+#################################################
+
+preview_file() {
+    # File ID as parameter
+    local target="$1"
+
+    if [[ -z "$target" ]]; then
+        echo -e "${RED}No file given${NC}"
+        return 1
+    fi
+
+    if [[ ! -f "$FILES_DIR/$target" ]];then
+        echo -e "${RED}$target is not a file${NC}"
+        return 1
+    fi
+
+    local type="$(file "$FILES_DIR/$target" | cut -d: -f2-)"
+
+    # Verify if it's a text file
+    if echo "$type" | grep -q 'text';then
+        echo -e "${GREEN}Preview of the text file${NC}"
+        # Print first 10 lines of the file
+        head -n 10 "$FILES_DIR/$target" || {
+            echo -e "${RED}Wasn't possible to print the first 10 lines of the file${NC}"
+            return 1
+        }
+        return 0
+
+    # If it's a binary file
+    else
+        echo -e "${GREEN}Binary file detected${NC}"
+        # Display file type information
+        echo "File type information:$type"
+        return 0
+    fi
+}
+
+#################################################
 # Function: main
 # Description: Main program logic
 # Parameters: Command line arguments
@@ -909,6 +1013,11 @@ check_quota() {
 
 main() {
     initialize_recyclebin
+
+    if [[ "$1" == "help" || "$1" == "-h" || "$1" == "--help" ]]; then
+        display_help
+        exit 0
+    fi
 
     case "$1" in
         delete)
@@ -923,17 +1032,17 @@ main() {
             shift
             restore_file "$@"
             ;;
-        empty)
-            shift
-            empty_recyclebin "$@"
-            ;;
         search)
             shift
             search_recycled "$@"
             ;;  
-        help)
+        empty)
             shift
-            display_help
+            empty_recyclebin "$@"
+            ;;
+        stats)
+            shift
+            show_statistics
             ;;
         cleanup)
             shift
@@ -943,9 +1052,9 @@ main() {
             shift
             check_quota
             ;;
-        stats)
+        preview)
             shift
-            show_statistics
+            preview_file "$@"
             ;;
         *)
             echo -e "${RED}Invalid option. Use 'help' for usage information.${NC}"
