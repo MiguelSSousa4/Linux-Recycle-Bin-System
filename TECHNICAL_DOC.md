@@ -260,6 +260,29 @@ Case 3: Deleting a specific file (by ID or filename)
 
 ![DF6](/diagrams/DF6.png)
 
+
+1) The user calls the function, which then reads the Metadata File, retrieving raw data from it.
+
+2) The function then reads the quota value from the Config File, which will supply the storage limit for this function.
+
+3) Finally, the output is displayed to the user
+
+## show_statistics logic + flowchart diagram
+
+1) The function checks if the Metadata file exists and isn't empty , printing a message in case it's missing or empty and then exits.
+
+2) The function then initializes the counters, then it reads each line from the Metadata File and extracts the fields, incrementing the total items counter and the other necessary counter (file or directory counter).
+
+3) Then the function will display the counts.
+
+4) Then it calculates the total storage used and converts bytes to megabytes for display
+
+5) The function calculates Quota usage and calculates percentage of used space, then displaying the maximum allowed bin size and percentage used.
+
+5) The function finds the oldest and newest deletion date and its file name, displaying them both.
+
+6) Finally the function calculates the average file size and converts from bytes to kilobytes and prints the results.
+
 ## auto_cleanup() data flow diagram
 
 ![DF7](/diagrams/DF7.png)
