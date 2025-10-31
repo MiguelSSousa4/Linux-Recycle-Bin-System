@@ -164,7 +164,7 @@ Miguel Sousa
 ### search_recycled() logic + flowchart diagram
 
 
-## empty_recyclebin() data flow diagram
+### empty_recyclebin() data flow diagram
 
 ![DF4](/diagrams/DF4.png)
 
@@ -178,7 +178,64 @@ Miguel Sousa
 
 5) The log is updated with the operation
 
+### empty_recyclebin() logic + flowchart diagram
 
+![alt text](diagrams/FC4.png)
+
+1) The function begins by calculating the total number of items currently stored in the recycle bin, based on the metadata file (METADATA_FILE).
+
+2) It then checks whether the user provided any arguments:
+    - No arguments: triggers a full emptying operation with user confirmation.
+    - Arguments present: indicates either a forced deletion (--force) or a specific file deletion request.
+
+Case 1: No arguments (empty all with confirmation)
+    
+3) The function warns the user that all items will be permanently deleted, displaying the total number of items, and requests confirmation (y/n).
+
+4) If the user confirms:
+    - All files within the recycle bin’s files directory (FILES_DIR) are permanently deleted.
+    - The function checks for errors during deletion; if any occur, it prints an error message and exits with a failure code.
+    - The metadata file (METADATA_FILE) is updated by removing all data lines (keeping only the CSV header).
+    - The log file is updated with an entry recording the mass deletion event.
+    - A success message is printed, including the number of items deleted.
+    
+5) If the user cancels (n), the operation is aborted gracefully without modifying any files or metadata.
+
+Case 2: --force argument (empty all without confirmation)
+
+6) When the --force flag is provided, the function:
+    - Immediately deletes all files inside FILES_DIR without prompting the user.
+    - Updates the metadata file to remove all data entries.
+    - Logs the operation in the recycle bin log file.
+    - Displays a success message confirming that the recycle bin was emptied.
+
+Case 3: Deleting a specific file (by ID or filename)
+
+7) If the user provides an argument that is not --force, the function assumes it refers to a specific recycled file (by ID or filename).
+
+8) The function searches for the corresponding entry in the metadata file (METADATA_FILE):
+    - If no match is found, it returns an error and aborts.
+    - If found, it extracts relevant metadata fields:
+        - ID;
+        - Original name;
+        - Deletion date;
+        - File size.
+
+9) It then checks for a second argument:
+    - If --force is present: the file is deleted permanently without asking for confirmation.
+    - If not present: the user is prompted for confirmation before deletion.
+
+10) Upon confirmation:
+    - The file is permanently deleted from the recycle bin files directory.
+    - The corresponding entry is removed from the metadata file.
+    - The deletion action is recorded in the recycle bin log file.
+    - A summary table is displayed showing the file’s ID, name, deletion date, and size.
+    - A success message confirms the permanent deletion.
+
+11) If the user cancels (n), the function exits without making any changes.
+
+12) After any deletion (full or individual), the function ensures that:
+    - The operation concludes with a success return code (0).
 
 ## show_statistics() data flow diagram
 
