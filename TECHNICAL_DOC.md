@@ -80,6 +80,8 @@ Miguel Sousa
 
 ### list_recycled() logic + flowchart diagram
 
+![FC3](/diagrams/FC3.png)
+
 1) If an argument was provided, the function verifies if it's valid (only the --detailed flag is accepted), displaying an error message if necessary
 
 2) The function checks if the recycle bin is empty, by checking the metadata file, printing the indicated message if it happens to be empty
@@ -105,7 +107,7 @@ Miguel Sousa
 
 ### restore_file() logic + flowchart diagram
 
-![alt text](diagrams/FC2.png)
+![FC2](/diagrams/FC2.png)
 
 1) The function starts by checking if the user has provided an ID or filename as an argument.
     - If no argument is provided, it prints an error message and exits.
