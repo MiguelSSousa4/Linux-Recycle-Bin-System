@@ -632,7 +632,10 @@ empty_recyclebin() {
 
 
         else
-            local line=$(grep "$arg1" "$METADATA_FILE")
+            local line=$(grep "$arg1" "$METADATA_FILE") || {
+                echo "Wasn't possible to find $arg1 in the recycle bin"
+                return 1
+            }
 
             local fields
             # Find the metadata for the specified ID/filename
