@@ -11,15 +11,19 @@ Miguel Sousa
 
 ![Recycle Bin Architecture](/diagrams/systemarchitecture-2.png)
 
+# Metadata Schema Explanation
+
+The metadata file is a CSV with the header: *ID,ORIGINAL_NAME,ORIGINAL_PATH,DELETION_DATE,FILE_SIZE,FILE_TYPE,PERMISSIONS,OWNER.* Every subsequent line is one recycled entry. ID is the primary key and maps directly to the stored blob at FILES_DIR/<ID>. ORIGINAL_NAME is the file or directory basename; ORIGINAL_PATH is the absolute directory that contained the item. DELETION_DATE is recorded as "YYYY-MM-DD HH:MM:SS". FILE_SIZE is an integer number of bytes. FILE_TYPE is an enumeration used by the script (file, directory, symlink, unknown). PERMISSIONS is the numeric mode and OWNER is user:group.
+
 # Functions explained + Diagrams
 
 
-### intialize_recyclebin() data flow diagram
+## intialize_recyclebin() data flow diagram
 ![DF0](/diagrams/DF0.png)
 
 1) This function creates all files and directories necessery for this script and olny needs to run once.
 
-### intialize_recyclebin logic
+## intialize_recyclebin logic
 
 1) The function first checks if the recycle bin directory already exists,  if it exists, the function exits immediately with a success code.
 
@@ -31,7 +35,7 @@ Miguel Sousa
 
 5) Finally the function creates the log file, in order to record future file operations.
 
-### delete_file() data flow diagram
+## delete_file() data flow diagram
 
 ![DF1](/diagrams/DF1.png)
 
@@ -41,7 +45,7 @@ Miguel Sousa
 
 3) Then the function calls check_quota().
 
-### delete_file() logic + flowchart diagram
+## delete_file() logic + flowchart diagram
 
 ![FC1](/diagrams/FC1.png)
 
@@ -67,7 +71,7 @@ Miguel Sousa
 
 8) After checking the quota to ensure that the bin doesn't exceed its limit, the function will repeat the process with the remaining targets.
 
-### list_recycled() data flow diagram
+## list_recycled() data flow diagram
 
 ![DF2](/diagrams/DF2.png)
 
@@ -78,7 +82,7 @@ Miguel Sousa
 3) Then the function returns all the.
 
 
-### list_recycled() logic + flowchart diagram
+## list_recycled() logic + flowchart diagram
 
 ![FC3](/diagrams/FC3.png)
 
@@ -98,7 +102,7 @@ Miguel Sousa
 
     - Total used space;
 
-### restore_file() data flow diagram
+## restore_file() data flow diagram
 
 ![DF3](/diagrams/DF3.png)
 
@@ -106,7 +110,7 @@ Miguel Sousa
 
 2) The function then goes through the Recycle Bin Files directory and moves the file back to its original path.
 
-### restore_file() logic + flowchart diagram
+## restore_file() logic + flowchart diagram
 
 ![FC2](/diagrams/FC2.png)
 
@@ -154,7 +158,7 @@ Miguel Sousa
 
 12) Finally, a success message is displayed, confirming that the restoration was completed successfully, and the function exits with a success code.
 
-### search_recycled() data flow diagram
+## search_recycled() data flow diagram
 
 ![DF5](/diagrams/DF5.png)
 
@@ -164,7 +168,7 @@ Miguel Sousa
 
 3) The search results are then returned to the user.
 
-### search_recycled() logic 
+## search_recycled() logic 
 
 1) First the function checks if the user passed the -i flag to enable case insensitive search, storing the flag is stored in a boolean value, and the function moves on to the next argument.
 
@@ -183,7 +187,7 @@ Miguel Sousa
 
 7) After displaying the results, the function exits successfully
 
-### empty_recyclebin() data flow diagram
+## empty_recyclebin() data flow diagram
 
 ![DF4](/diagrams/DF4.png)
 
@@ -197,9 +201,9 @@ Miguel Sousa
 
 5) The log is updated with the operation.
 
-### empty_recyclebin() logic + flowchart diagram
+## empty_recyclebin() logic + flowchart diagram
 
-![alt text](diagrams/FC4.png)
+![FC4](diagrams/FC4.png)
 
 1) The function begins by calculating the total number of items currently stored in the recycle bin, based on the metadata file (METADATA_FILE).
 
@@ -267,9 +271,9 @@ Case 3: Deleting a specific file (by ID or filename)
 
 3) Finally, the output is displayed to the user
 
-## show_statistics logic + flowchart diagram
+## show_statistics() logic
 
-1) The function checks if the Metadata file exists and isn't empty , printing a message in case it's missing or empty and then exits.
+1) The function checks if the Metadata file exists and isn't empty, printing a message in case it's missing or empty and then exits.
 
 2) The function then initializes the counters, then it reads each line from the Metadata File and extracts the fields, incrementing the total items counter and the other necessary counter (file or directory counter).
 
@@ -287,15 +291,63 @@ Case 3: Deleting a specific file (by ID or filename)
 
 ![DF7](/diagrams/DF7.png)
 
+1) The function gets the retention days value and then reads the metadata.
+
+2) The function then deletes the expired files and updates the metadata and log files. 
+
+## auto_cleanup() logic
+
+1) The function retrieves the retention days value, if it isn't able to do so, it returns an error.
+
+2) The function reads each line from the metadata file, which contains information about deleted files.
+
+3) For each entry, it will retrieve key fields and then it converts the deletion date ($deleted) into seconds since the Unix epoch using date -d.
+
+4) The function computes the difference in seconds between the current time and the deletion time, then converts it to days (diff_days).
+
+5) If the file’s age exceeds the configured retention limit (diff_days > max_days):
+    - The corresponding file ($FILES_DIR/$id) is permanently removed using rm.
+    - If this is the first deletion of the session, a cleanup summary header is printed.
+    -  A summary line (ID, name, deletion date, and size) is displayed.
+    - The metadata entry for that ID is deleted from the metadata file using sed -i.
+     - A log entry is appended to recyclebin.log recording the deletion event.
+
+6) After processing all entities, if no items were deleted a message will indicate it and the function exits successfully.
+
+
 ## check_quota() data flow diagram
 
 ![DF8](/diagrams/DF8.png)
 
 
-1) The user calls the function, and after all confirmations, the function will read the metadata
+1) The user calls the function, and after all confirmations, the function will read the metadata.
 
-2) The function will delete the actual files in the files directory, and updates the metadata, then updating the log file
+2) The function will delete the actual files in the files directory, and updates the metadata, then updating the log file.
 
-## preview_file()
+## check_quota logic
+
+1)  First the function retrieves the MAX_SIZE_MB value from the config file, returning an error if it's not able to do so.
+
+2) Then it sums all file sizes, converting it to megabytes.
+
+3) The current recycle bin usage is compared against the configured maximum size and prints this result. If the usage exceeds the quota, the function will display an error message, and will trigger the auto cleanup.
+
+4) The function will then exit
+
+## preview_file() data flow diagram
 
 ![DF9](/diagrams/DF9.png)
+
+1) The user calls the function, which will then access the recycle bin directory
+
+2) The directory will then return the requested data
+
+3) The user gets the preview
+
+## preview_file() logic
+
+1) The function checks if an argument was provided, printing an error message in case it wasn't provided or if it's invalid
+
+2) The function then checks the file type and its content, extracting the type description
+
+3) If it's a text file, the function prints the first 10 lines, and if it's a binary file it will print the type information
