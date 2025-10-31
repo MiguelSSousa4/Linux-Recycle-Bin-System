@@ -96,26 +96,89 @@ Miguel Sousa
 
     - Total used space;
 
-## restore_file() data flow diagram
+### restore_file() data flow diagram
 
 ![DF3](/diagrams/DF3.png)
 1) The user inserts the command and the function retrieves data from the metadata, in order to get the desired file
 
-2) The function then goes through the Recycle Bin FIles directory and moves the file back to its original path
+2) The function then goes through the Recycle Bin Files directory and moves the file back to its original path
 
-## search_recycled() data flow diagram
+### restore_file() logic + flowchart diagram
+
+![alt text](diagrams/FC2.png)
+
+1) The function starts by checking if the user has provided an ID or filename as an argument.
+    - If no argument is provided, it prints an error message and exits.
+
+2) The function searches for the corresponding entry in the metadata file (METADATA_FILE) using the given ID or filename.
+    - If the entry is not found or cannot be read, the function exits with an error.
+
+3) Once the line is found, the function extracts the necessary fields from the metadata record, including:
+    - File ID;
+    - Original name;
+    - Original path;
+    - Original permissions;
+    - File size.
+
+4) The function checks if the recycled file still exists in the recycle bin files directory (FILES_DIR).
+    - If it does not exist, the operation stops with an error.
+
+5) A message is displayed to inform the user that the restoration process has started, showing the original file name and its original path.
+
+6) The function verifies whether the original directory still exists.
+    - If not, it attempts to recreate it.
+    - If this fails (for example, due to insufficient permissions), the restoration process is aborted.
+
+7) The function performs a disk space check:
+    - It retrieves the available free space in the destination path;
+    - Compares it with the file size;
+    - If there isn’t enough space, the operation is canceled.
+
+8) The function checks whether a file with the same name already exists at the original location.
+    - If such a file exists, the user is prompted to choose one of the following actions:
+        - Overwrite: replace the existing file;
+        - Restore: restore the file with a modified name (e.g., file_2025-10-31_15-30-22);
+        - Cancel: abort the operation.
+
+9) Depending on the user’s choice:
+    - Overwrite: the recycled file is moved back to its original path, permissions are restored, and the action is logged.
+    - Restore: the file is restored with a modified name, permissions are restored, and the log file is updated.
+    - Cancel: the operation is aborted with a message to the user.
+
+10) If no conflict exists (no file with the same name), the file is simply moved from the recycle bin back to its original path, and the action is logged.
+
+11) The function then removes the corresponding entry from the metadata file, since the file has been successfully restored.
+
+12) Finally, a success message is displayed, confirming that the restoration was completed successfully, and the function exits with a success code.
+
+### search_recycled() data flow diagram
 
 ![DF5](/diagrams/DF5.png)
 
-1) The user calls the function which then reads the metadata for the searched file
+1) The user calls the function which then reads the metadata for the searched file 
 
 2) The function then receives the data related to the search
 
 3) The search results are then returned to the user
 
+### search_recycled() logic + flowchart diagram
+
+
 ## empty_recyclebin() data flow diagram
 
 ![DF4](/diagrams/DF4.png)
+
+1) The user calls the function 
+
+2) The metadata is read
+
+3) The actual files are permanently deleted
+
+4) The metadata is updated 
+
+5) The log is updated with the operation
+
+
 
 ## show_statistics() data flow diagram
 
