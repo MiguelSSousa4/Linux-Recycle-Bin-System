@@ -1,3 +1,12 @@
+# Technical Documentation
+
+## Author
+Alan Marques
+125046
+
+Miguel Sousa
+125624
+
 # System Architecture Diagram
 
 ![Recycle Bin Architecture](/diagrams/systemarchitecture-2.png)

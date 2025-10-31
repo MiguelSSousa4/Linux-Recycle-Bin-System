@@ -92,7 +92,7 @@ RETENTION_DAYS=30
 ![alt text](screenshots/statistics_dashboard.png)
 
 ## Known Issues
-No major issues have been identified.
+Too many lines of code.
 
 ## References
 Advanced Bash-Scripting Guide: https://tldp.org/LDP/abs/html/
