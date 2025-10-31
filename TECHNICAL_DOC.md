@@ -17,35 +17,35 @@ Miguel Sousa
 ### intialize_recyclebin() data flow diagram
 ![DF0](/diagrams/DF0.png)
 
-1) This function creates all files and directories necessery for this script and olny needs to run once
+1) This function creates all files and directories necessery for this script and olny needs to run once.
 
 ### intialize_recyclebin logic
 
-1) The function first checks if the recycle bin directory already exists,  if it exists, the function exits immediately with a success code
+1) The function first checks if the recycle bin directory already exists,  if it exists, the function exits immediately with a success code.
 
-2) In case the directory doesn't exist, the function will create it alongside the necessary subdirectories
+2) In case the directory doesn't exist, the function will create it alongside the necessary subdirectories.
 
-3) The function will also create the Metadata file, with a CSV header describing all the necessary fields, returning an error if it fails
+3) The function will also create the Metadata file, with a CSV header describing all the necessary fields, returning an error if it fails.
 
-4) The function also writes the default settings to the configuration file
+4) The function also writes the default settings to the configuration file.
 
-5) Finally the function creates the log file, in order to record future file operations
+5) Finally the function creates the log file, in order to record future file operations.
 
 ### delete_file() data flow diagram
 
 ![DF1](/diagrams/DF1.png)
 
-1) The user calls the function with a file/directory as argument
+1) The user calls the function with a file/directory as argument.
 
-2) After validation the data travels to the recycle bin directory which then goes to the metadata file and log file
+2) After validation the data travels to the recycle bin directory which then goes to the metadata file and log file.
 
-3) Then the function calls check_quota()
+3) Then the function calls check_quota().
 
 ### delete_file() logic + flowchart diagram
 
 ![FC1](/diagrams/FC1.png)
 
- 1) The function checks for target file/directory provided by the user, returning an error if there are no arguments;
+ 1) The function checks for target file/directory provided by the user, returning an error if there are no arguments.
 
  2) For each target the function:
 
@@ -53,44 +53,44 @@ Miguel Sousa
 
     - Ensures if the target has read and write permissions;
 
-    -  Prevents the recycling bin of deleting itself;
+    -  Prevents the recycling bin of deleting itself.
 
-3) The function calls generate_id() to assign an ID to each deleted file and if it fails, the target is skipped
+3) The function calls generate_id() to assign an ID to each deleted file and if it fails, the target is skipped.
 
-4) The fuction collects Metadata and verifies if there's enough space
+4) The fuction collects Metadata and verifies if there's enough space.
 
-5) The fuction then moves the file to the recycle bin
+5) The fuction then moves the file to the recycle bin.
 
-6) The function saves the metadata in METADATA_FILE
+6) The function saves the metadata in METADATA_FILE.
 
-7) The function logs the action and prints a sucess message
+7) The function logs the action and prints a sucess message.
 
-8) After checking the quota to ensure that the bin doesn't exceed its limit, the function will repeat the process with the remaining targets
+8) After checking the quota to ensure that the bin doesn't exceed its limit, the function will repeat the process with the remaining targets.
 
 ### list_recycled() data flow diagram
 
 ![DF2](/diagrams/DF2.png)
 
-1) The user inserts the command for the list_recycled() function
+1) The user inserts the command for the list_recycled() function.
 
-2) The function fetches the metadata that's going to be displayed
+2) The function fetches the metadata that's going to be displayed.
 
-3) Then the function returns all the 
+3) Then the function returns all the.
 
 
 ### list_recycled() logic + flowchart diagram
 
 ![FC3](/diagrams/FC3.png)
 
-1) If an argument was provided, the function verifies if it's valid (only the --detailed flag is accepted), displaying an error message if necessary
+1) If an argument was provided, the function verifies if it's valid (only the --detailed flag is accepted), displaying an error message if necessary.
 
-2) The function checks if the recycle bin is empty, by checking the metadata file, printing the indicated message if it happens to be empty
+2) The function checks if the recycle bin is empty, by checking the metadata file, printing the indicated message if it happens to be empty.
 
 3) The function initializes counters for item count and total size (count and totalsize) and displays a header to indicate the start of the listing.
 
-4) If the user specified the --detailed flag, the function enters detailed mode, reading each metadata record
+4) If the user specified the --detailed flag, the function enters detailed mode, reading each metadata record.
 
-5) The function keeps track of the total number of files and accumulated size in bytes
+5) The function keeps track of the total number of files and accumulated size in bytes.
 
 6) After listing all items, before exiting, the function retrieves the maximum allowed recycle bin size from the configuration file, converts the total size into a human-readable format, and prints a final summary showing:
 
@@ -101,9 +101,10 @@ Miguel Sousa
 ### restore_file() data flow diagram
 
 ![DF3](/diagrams/DF3.png)
-1) The user inserts the command and the function retrieves data from the metadata, in order to get the desired file
 
-2) The function then goes through the Recycle Bin Files directory and moves the file back to its original path
+1) The user inserts the command and the function retrieves data from the metadata, in order to get the desired file.
+
+2) The function then goes through the Recycle Bin Files directory and moves the file back to its original path.
 
 ### restore_file() logic + flowchart diagram
 
@@ -157,28 +158,44 @@ Miguel Sousa
 
 ![DF5](/diagrams/DF5.png)
 
-1) The user calls the function which then reads the metadata for the searched file 
+1) The user calls the function which then reads the metadata for the searched file.
 
-2) The function then receives the data related to the search
+2) The function then receives the data related to the search.
 
-3) The search results are then returned to the user
+3) The search results are then returned to the user.
 
-### search_recycled() logic + flowchart diagram
+### search_recycled() logic 
 
+1) First the function checks if the user passed the -i flag to enable case insensitive search, storing the flag is stored in a boolean value, and the function moves on to the next argument.
+
+2) The function checks if a search pattern was provided, printing an error message in case it wasn't.
+
+3) The function then initializes the variables *found* and *results[]*, that, respectively, count the number of matches and store formatted search results.
+
+4) In case the -i flag was activated, the search term is converted to lowercase. Then the function also surrounds the search term with wildcards to match any part of filenames or paths
+
+5) The function iterates through each line of the Metadata File. For each record:
+    - Extracts the name and original path and converts them to lowercase if it's in case-insensitive mode;
+    - Checks if the search pattern matches the filename or path
+    - In case a match is found, the entry is formatted and added to the results array
+
+6) If no matches are found, a message indicating that no matches were found is printed
+
+7) After displaying the results, the function exits successfully
 
 ## empty_recyclebin() data flow diagram
 
 ![DF4](/diagrams/DF4.png)
 
-1) The user calls the function 
+1) The user calls the function.
 
-2) The metadata is read
+2) The metadata is read.
 
-3) The actual files are permanently deleted
+3) The actual files are permanently deleted.
 
-4) The metadata is updated 
+4) The metadata is updated.
 
-5) The log is updated with the operation
+5) The log is updated with the operation.
 
 
 
